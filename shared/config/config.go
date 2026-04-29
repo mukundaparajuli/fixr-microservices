@@ -1,81 +1,100 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
+	"github.com/joho/godotenv"
 	"github.com/knadh/koanf/providers/env/v2"
 	"github.com/knadh/koanf/v2"
 	"github.com/rs/zerolog"
 )
 
-type Config struct {
-	Base     Base     `koanf:"base" validate:"required"`
-	Database Database `koanf:"database" validate:"requried"`
-	Redis    Redis    `koanf:"redis" validate:"required"`
-	Kafka    Kafka    `koanf:"kafka" validate:"required"`
+type SharedConfig struct {
+	Base Base `koanf:"base" validate:"required"`
 }
 
 type Base struct {
 	Env         string `koanf:"env" validate:"required"`
-	ServiceName string `koanf:"service_name" validate:"required"`
+	ServiceName string `koanf:"service_name"`
 	LogLevel    string `koanf:"log_level" validate:"required,oneof=debug info warn error"`
 }
 
-type Database struct {
-	Host            string `koanf:"host" validate:"required"`
-	Port            int    `koanf:"port" validate:"required"`
-	User            string `koanf:"user" validate:"required"`
-	Password        string `koanf:"password"`
-	Name            string `koanf:"name" validate:"required"`
-	SSLMode         string `koanf:"ssl_mode" validate:"required"`
-	MaxOpenConns    int    `koanf:"max_open_conns" validate:"required"`
-	MaxIdleConns    int    `koanf:"max_idle_conns" validate:"required"`
-	ConnMaxLifetime int    `koanf:"conn_max_lifetime" validate:"required"`
-	ConnMaxIdleTime int    `koanf:"conn_max_idle_time" validate:"required"`
+// SetServiceName sets the service name for this configuration
+// If not set via environment variable, services should call this before using the config
+func (c *SharedConfig) SetServiceName(name string) {
+	if c.Base.ServiceName == "" {
+		c.Base.ServiceName = name
+	}
 }
 
-type Redis struct {
-	Address string `koanf:"address" validate:"required"`
+func (c *SharedConfig) GetServiceName() string {
+	if c.Base.ServiceName == "" {
+		return "app"
+	}
+	return c.Base.ServiceName
 }
 
-type Kafka struct {
-	Brokers []string `koanf:"brokers" validate:"required"`
-}
+var k *koanf.Koanf
 
-func LoadConfig() (*Config, error) {
-	logger := zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr}).With().Timestamp().Logger()
+func init() {
+	_ = godotenv.Load(".env.local")
 
-	var k = koanf.New(".")
+	k = koanf.New(".")
 
-	err := k.Load(env.Provider("FIXR", env.Opt{
+	err := k.Load(env.Provider("", env.Opt{
 		Prefix: "FIXR_",
-		TransformFunc: func(k, v string) (string, any) {
-			k = strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(k, "FIXR")), "_", ".")
+		TransformFunc: func(key, val string) (string, interface{}) {
+			key = strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(key, "FIXR_")), "_", ".")
 
-			if strings.Contains(v, " ") {
-				return k, strings.Split(v, " ")
+			if strings.Contains(val, " ") {
+				return key, strings.Split(val, " ")
 			}
 
-			return k, v
+			return key, val
 		},
 	}), nil)
+
 	if err != nil {
-		logger.Fatal().Err(err).Msg("failed to load config")
+		logger := zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr}).With().Timestamp().Logger()
+		logger.Fatal().Err(err).Msg("failed to load environment variables")
 	}
 
-	mainConfig := &Config{}
-	err = k.UnmarshalWithConf("", mainConfig, koanf.UnmarshalConf{Tag: "koanf"})
-	if err != nil {
-		logger.Fatal().Err(err).Msg("failed to unmarshal config")
+	allKeys := k.Keys()
+	if len(allKeys) == 0 {
+		fmt.Fprintln(os.Stderr, "⚠️  WARNING: No environment variables loaded by koanf")
+		fmt.Fprintln(os.Stderr, "Available environment variables starting with FIXR_:")
+		for _, env := range os.Environ() {
+			if strings.HasPrefix(env, "FIXR_") {
+				fmt.Fprintf(os.Stderr, "  - %s\n", env)
+			}
+		}
+	}
+}
+
+func LoadSharedConfig() (*SharedConfig, error) {
+	config := &SharedConfig{
+		Base: Base{
+			Env:         os.Getenv("FIXR_BASE_ENV"),
+			ServiceName: os.Getenv("FIXR_BASE_SERVICE_NAME"),
+			LogLevel:    os.Getenv("FIXR_BASE_LOG_LEVEL"),
+		},
 	}
 
+	if err := ValidateConfig(config); err != nil {
+		return nil, err
+	}
+
+	return config, nil
+}
+
+func UnmarshalInto(config interface{}) error {
+	return ValidateConfig(config)
+}
+
+func ValidateConfig(config interface{}) error {
 	validate := validator.New()
-	err = validate.Struct(mainConfig)
-	if err != nil {
-		logger.Fatal().Err(err).Msg("config validation failed")
-	}
-
-	return mainConfig, nil
+	return validate.Struct(config)
 }

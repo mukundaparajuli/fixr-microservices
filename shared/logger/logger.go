@@ -10,7 +10,7 @@ import (
 	"github.com/rs/zerolog/pkgerrors"
 )
 
-func NewLogger(cfg *config.Config) zerolog.Logger {
+func NewLogger(cfg *config.SharedConfig) zerolog.Logger {
 	var logLevel zerolog.Level
 
 	switch cfg.Base.LogLevel {
@@ -49,7 +49,7 @@ func NewLogger(cfg *config.Config) zerolog.Logger {
 		With().
 		Timestamp().
 		Caller().
-		Str("service", cfg.Base.ServiceName).
+		Str("service", cfg.GetServiceName()).
 		Str("environment", cfg.Base.Env).
 		Logger()
 

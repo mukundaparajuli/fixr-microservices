@@ -1,5 +1,4 @@
 package errors
-package errs
 
 import (
 	"strings"
