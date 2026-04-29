@@ -1,11 +1,13 @@
 package config
 
 import (
+	"os"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/knadh/koanf/providers/env/v2"
 	"github.com/knadh/koanf/v2"
+	"github.com/rs/zerolog"
 )
 
 type Config struct {
@@ -43,6 +45,7 @@ type Kafka struct {
 }
 
 func LoadConfig() (*Config, error) {
+	logger := zerolog.New(zerolog.ConsoleWriter{Out: os.Stderr}).With().Timestamp().Logger()
 
 	var k = koanf.New(".")
 
@@ -59,19 +62,19 @@ func LoadConfig() (*Config, error) {
 		},
 	}), nil)
 	if err != nil {
-		//TODO: Setup logger and do what is necessary
+		logger.Fatal().Err(err).Msg("failed to load config")
 	}
 
 	mainConfig := &Config{}
 	err = k.UnmarshalWithConf("", mainConfig, koanf.UnmarshalConf{Tag: "koanf"})
 	if err != nil {
-		//TODO: Setup logger and do what is necessary
+		logger.Fatal().Err(err).Msg("failed to unmarshal config")
 	}
 
 	validate := validator.New()
 	err = validate.Struct(mainConfig)
 	if err != nil {
-		//TODO: Setup logger and do what is necessary
+		logger.Fatal().Err(err).Msg("config validation failed")
 	}
 
 	return mainConfig, nil
