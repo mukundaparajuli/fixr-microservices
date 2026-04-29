@@ -16,7 +16,9 @@ type Config struct {
 }
 
 type Base struct {
-	Env string `koanf:"env" validate:"required"`
+	Env         string `koanf:"env" validate:"required"`
+	ServiceName string `koanf:"service_name" validate:"required"`
+	LogLevel    string `koanf:"log_level" validate:"required,oneof=debug info warn error"`
 }
 
 type Database struct {
