@@ -5,57 +5,57 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/mukundaparajuli/fixr/api-gateway/internal/config"
+	cmiddleware "github.com/mukundaparajuli/fixr/api-gateway/internal/middleware"
+	"github.com/mukundaparajuli/fixr/api-gateway/internal/proxy"
 	"github.com/mukundaparajuli/fixr/shared/logger"
-	"github.com/mukundaparajuli/fixr/shared/middleware"
 )
 
 func main() {
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		panic("Error occured while loading the config " + err.Error())
+		fmt.Printf("Error loading config: %v\n", err)
+		return
 	}
 
-	log := logger.NewLogger(cfg.Shared)
-	log.Info().Msg("API Gateway service started")
-
-	r := chi.NewRouter()
-	r.Use(middleware.LoggingMiddleware(log))
-
-	// public routes
-	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("Health check endpoint"))
+	logger := logger.NewLogger(logger.LoggerConfig{
+		ServiceName: cfg.Service.ServiceName,
+		Environment: cfg.Primary.Env,
+		LogLevel:    cfg.Primary.LogLevel,
 	})
 
-	// public routes involving authentication
-	r.Mount("/api/v1/auth", authRoutes())
+	logger.Info().Msg("API Gateway is starting up...")
 
-	// private routes (require authentication) - add auth middleware here
-	// TODO: Change after implementing auth middleware
-	// r.With(middleware.AuthMiddleware).Mount("/api/v1/private", privateRoutes())
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP)
+	r.Use(cmiddleware.ZerologLogger(logger))
+	r.Use(middleware.Recoverer)
 
-	srv := http.Server{
-		Addr:    fmt.Sprintf(":%v", cfg.Server.Port),
+	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("OK"))
+	})
+
+	// pass service URLs from config
+	r.Mount("/auth", authRoutes(cfg.Services.AuthServiceURL))
+
+	logger.Info().Msgf("API Gateway is running on port %d", cfg.Server.Port)
+	srv := &http.Server{
+		Addr:    fmt.Sprintf(":%d", cfg.Server.Port),
 		Handler: r,
 	}
-	srv.ListenAndServe()
+
+	if err := srv.ListenAndServe(); err != nil {
+		logger.Fatal().Err(err).Msg("Failed to start server")
+	}
 }
 
-func authRoutes() http.Handler {
+func authRoutes(authServiceURL string) http.Handler {
 	r := chi.NewRouter()
-	r.Post("/login", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("Login endpoint"))
-	})
-	r.Post("/register", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("Register endpoint"))
-	})
-	return r
-}
+	p := proxy.NewReverseProxy(authServiceURL)
 
-func servicesRoutes() http.Handler {
-	r := chi.NewRouter()
-	r.Get("/services", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("List of services"))
-	})
+	// strips /auth prefix before forwarding, so auth service receives /login, /register, etc.
+	r.Handle("/*", http.StripPrefix("/auth", p))
 	return r
 }

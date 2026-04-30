@@ -5,15 +5,20 @@ import (
 	"os"
 	"time"
 
-	"github.com/mukundaparajuli/fixr/shared/config"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/pkgerrors"
 )
 
-func NewLogger(cfg *config.SharedConfig) zerolog.Logger {
+type LoggerConfig struct {
+	ServiceName string
+	Environment string
+	LogLevel    string
+}
+
+func NewLogger(cfg LoggerConfig) zerolog.Logger {
 	var logLevel zerolog.Level
 
-	switch cfg.Base.LogLevel {
+	switch cfg.LogLevel {
 	case "debug":
 		logLevel = zerolog.DebugLevel
 
@@ -35,7 +40,7 @@ func NewLogger(cfg *config.SharedConfig) zerolog.Logger {
 
 	var writer io.Writer
 
-	if cfg.Base.Env == "production" {
+	if cfg.Environment == "production" {
 		writer = os.Stdout
 	} else {
 		writer = zerolog.ConsoleWriter{
@@ -49,11 +54,11 @@ func NewLogger(cfg *config.SharedConfig) zerolog.Logger {
 		With().
 		Timestamp().
 		Caller().
-		Str("service", cfg.GetServiceName()).
-		Str("environment", cfg.Base.Env).
+		Str("service", cfg.ServiceName).
+		Str("environment", cfg.Environment).
 		Logger()
 
-	if cfg.Base.Env != "production" {
+	if cfg.Environment != "production" {
 		logger = logger.With().Stack().Logger()
 	}
 

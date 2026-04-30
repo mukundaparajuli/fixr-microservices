@@ -1,64 +1,104 @@
 package config
 
 import (
-	"time"
+	"fmt"
+	"os"
+	"strings"
 
-	sharedconfig "github.com/mukundaparajuli/fixr/shared/config"
+	"github.com/go-playground/validator/v10"
+	"github.com/joho/godotenv"
+	"github.com/knadh/koanf/providers/env/v2"
+	"github.com/knadh/koanf/v2"
+	"github.com/mukundaparajuli/fixr/shared/config"
+	"github.com/rs/zerolog"
 )
 
-type APIGatewayConfig struct {
-	Shared *sharedconfig.SharedConfig `koanf:"-" validate:"required"`
-	Server ServerConfig               `koanf:"server"`
+type Config struct {
+	config.Primary
+
+	Service  Service  `koanf:"service" validate:"required"`
+	Server   Server   `koanf:"server" validate:"required"`
+	Database Database `koanf:"database" validate:"required"`
+	Services Services `koanf:"services" validate:"required"`
 }
 
-type ServerConfig struct {
-	Port            int           `koanf:"port" validate:"min=1,max=65535"`
-	Host            string        `koanf:"host"`
-	ReadTimeout     time.Duration `koanf:"read_timeout"`
-	WriteTimeout    time.Duration `koanf:"write_timeout"`
-	ShutdownTimeout time.Duration `koanf:"shutdown_timeout"`
+type Service struct {
+	ServiceName string `koanf:"service_name" validate:"required"`
 }
 
-func (s *ServerConfig) SetDefaults() {
-	if s.Port == 0 {
-		s.Port = 8080
-	}
-	if s.Host == "" {
-		s.Host = "0.0.0.0"
-	}
-	if s.ReadTimeout == 0 {
-		s.ReadTimeout = 15 * time.Second
-	}
-	if s.WriteTimeout == 0 {
-		s.WriteTimeout = 15 * time.Second
-	}
-	if s.ShutdownTimeout == 0 {
-		s.ShutdownTimeout = 30 * time.Second
-	}
+type Server struct {
+	Port               int      `koanf:"port" validate:"required"`
+	ReadTimeout        int      `koanf:"read_timeout" validate:"required"`
+	WriteTimeout       int      `koanf:"write_timeout" validate:"required"`
+	IdleTimeout        int      `koanf:"idle_timeout" validate:"required"`
+	CorsAllowedOrigins []string `koanf:"cors_allowed_origins" validate:"required"`
 }
 
-func LoadConfig() (*APIGatewayConfig, error) {
-	sharedCfg, err := sharedconfig.LoadSharedConfig()
+type Database struct {
+	Host            string `koanf:"host" validate:"required"`
+	Port            int    `koanf:"port" validate:"required"`
+	User            string `koanf:"user" validate:"required"`
+	Password        string `koanf:"password" validate:"required"`
+	Name            string `koanf:"name" validate:"required"`
+	SSLMode         string `koanf:"ssl_mode" validate:"required,oneof=disable require verify-full"`
+	MaxOpenConns    int    `koanf:"max_open_conns" validate:"required"`
+	MaxIdleConns    int    `koanf:"max_idle_conns" validate:"required"`
+	ConnMaxLifetime int    `koanf:"conn_max_lifetime" validate:"required"`
+}
+
+type Services struct {
+	AuthServiceURL string `koanf:"auth_service_url" validate:"required,url"`
+}
+
+func LoadConfig() (*Config, error) {
+	logger := zerolog.New(os.Stderr).With().Caller().Logger()
+
+	_, err := config.LoadConfig()
 	if err != nil {
+		logger.Error().Msg("failed to load root config")
+		return nil, fmt.Errorf("failed to load root config: %w", err)
+	}
+
+	// Load service-specific env file (optional)
+	if err := godotenv.Load(".env.api-gateway"); err != nil {
+		logger.Warn().Err(err).Msg("no service .env file found, using system env")
+	}
+
+	k := koanf.New(".")
+
+	err = k.Load(env.Provider(".", env.Opt{
+		Prefix: "FIXR_",
+		TransformFunc: func(k, v string) (string, any) {
+			k = strings.ToLower(strings.TrimPrefix(k, "FIXR_"))
+			k = strings.ReplaceAll(k, "__", ".")
+
+			// convert space-separated values into slice
+			if strings.Contains(v, " ") {
+				parts := strings.Fields(v)
+				return k, parts
+			}
+
+			return k, v
+		},
+	}), nil)
+
+	if err != nil {
+		logger.Error().Err(err).Msg("failed to load env config")
 		return nil, err
 	}
 
-	// Set service name if not already set via env var
-	sharedCfg.SetServiceName("api-gateway")
-
-	apiCfg := &APIGatewayConfig{
-		Shared: sharedCfg,
-	}
-
-	// Set defaults before unmarshalling to avoid validation errors on zero values
-	apiCfg.Server.SetDefaults()
-
-	if err := sharedconfig.UnmarshalInto(apiCfg); err != nil {
+	var cfg Config
+	if err := k.UnmarshalWithConf("", &cfg, koanf.UnmarshalConf{
+		Tag: "koanf",
+	}); err != nil {
+		logger.Error().Err(err).Msg("failed to unmarshal config")
 		return nil, err
 	}
 
-	// Apply defaults again in case values weren't overridden from env
-	apiCfg.Server.SetDefaults()
+	if err := validator.New().Struct(&cfg); err != nil {
+		logger.Error().Err(err).Msg("validation failed")
+		return nil, err
+	}
 
-	return apiCfg, nil
+	return &cfg, nil
 }
