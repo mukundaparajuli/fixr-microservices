@@ -3,3 +3,4 @@
 .env.*.local
 !.env.example
 !infra/.env.example
+.env.api-gateway
