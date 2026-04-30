@@ -1,25 +1,29 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/joho/godotenv"
-	_ "github.com/joho/godotenv/autoload"
 	"github.com/knadh/koanf/providers/env/v2"
 	"github.com/knadh/koanf/v2"
+	"github.com/mukundaparajuli/fixr/shared/config"
 	"github.com/rs/zerolog"
 )
 
 type Config struct {
-	Primary  Primary  `koanf:"primary" validate:"required"`
+	config.Primary
+
+	Service  Service  `koanf:"service" validate:"required"`
 	Server   Server   `koanf:"server" validate:"required"`
 	Database Database `koanf:"database" validate:"required"`
+	Services Services `koanf:"services" validate:"required"`
 }
 
-type Primary struct {
-	Env string `koanf:"env" validate:"required"`
+type Service struct {
+	ServiceName string `koanf:"service_name" validate:"required"`
 }
 
 type Server struct {
@@ -42,25 +46,35 @@ type Database struct {
 	ConnMaxLifetime int    `koanf:"conn_max_lifetime" validate:"required"`
 }
 
+type Services struct {
+	AuthServiceURL string `koanf:"auth_service_url" validate:"required,url"`
+}
+
 func LoadConfig() (*Config, error) {
 	logger := zerolog.New(os.Stderr).With().Caller().Logger()
 
+	_, err := config.LoadConfig()
+	if err != nil {
+		logger.Error().Msg("failed to load root config")
+		return nil, fmt.Errorf("failed to load root config: %w", err)
+	}
+
+	// Load service-specific env file (optional)
 	if err := godotenv.Load(".env.api-gateway"); err != nil {
-		logger.Warn().Err(err).Msg("no .env.api-gateway file found, relying on system env")
+		logger.Warn().Err(err).Msg("no service .env file found, using system env")
 	}
 
 	k := koanf.New(".")
 
-	err := k.Load(env.Provider(".", env.Opt{
+	err = k.Load(env.Provider(".", env.Opt{
 		Prefix: "FIXR_",
 		TransformFunc: func(k, v string) (string, any) {
-			k = strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(k, "FIXR_")), "__", ".")
+			k = strings.ToLower(strings.TrimPrefix(k, "FIXR_"))
+			k = strings.ReplaceAll(k, "__", ".")
 
+			// convert space-separated values into slice
 			if strings.Contains(v, " ") {
-				parts := strings.Split(v, " ")
-				for i := range parts {
-					parts[i] = strings.TrimSpace(parts[i])
-				}
+				parts := strings.Fields(v)
 				return k, parts
 			}
 
