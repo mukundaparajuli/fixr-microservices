@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/mukundaparajuli/fixr/auth/internal/config"
 	"github.com/mukundaparajuli/fixr/auth/internal/database"
+	"github.com/mukundaparajuli/fixr/auth/internal/router"
 	"github.com/mukundaparajuli/fixr/shared/logger"
 )
 
@@ -35,7 +35,7 @@ func main() {
 	log.Info().Msg("Successfully connected to the database")
 
 	// handle routes
-	r := chi.NewRouter()
+	r := router.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Recoverer)
