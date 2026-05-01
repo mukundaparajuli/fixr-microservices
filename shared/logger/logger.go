@@ -1,10 +1,12 @@
 package logger
 
 import (
+	"context"
 	"io"
 	"os"
 	"time"
 
+	"github.com/jackc/pgx/v5/tracelog"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/pkgerrors"
 )
@@ -63,4 +65,43 @@ func NewLogger(cfg LoggerConfig) zerolog.Logger {
 	}
 
 	return logger
+}
+
+type PgxLogger struct {
+	log *zerolog.Logger
+}
+
+func NewPgxLogger(log *zerolog.Logger) *PgxLogger {
+	return &PgxLogger{
+		log: log,
+	}
+}
+func (l *PgxLogger) Log(
+	ctx context.Context,
+	level tracelog.LogLevel,
+	msg string,
+	data map[string]any,
+) {
+
+	var event *zerolog.Event
+
+	switch level {
+
+	case tracelog.LogLevelError:
+		event = l.log.Error()
+
+	case tracelog.LogLevelWarn:
+		event = l.log.Warn()
+
+	case tracelog.LogLevelInfo:
+		event = l.log.Info()
+
+	default:
+		event = l.log.Debug()
+	}
+
+	event.
+		Str("component", "postgres").
+		Fields(data).
+		Msg(msg)
 }
