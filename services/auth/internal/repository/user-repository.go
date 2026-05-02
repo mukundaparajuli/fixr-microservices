@@ -1,25 +1,91 @@
 package repository
 
-import "database/sql"
+import (
+	"context"
 
-type AuthRepository struct {
-	db *sql.DB
+	"github.com/mukundaparajuli/fixr/auth/internal/config/model"
+	"github.com/mukundaparajuli/fixr/auth/internal/database"
+)
+
+type UserRepository struct {
+	db *database.Database
 }
 
-func NewAuthRepository(db *sql.DB) *AuthRepository {
-	return &AuthRepository{
-		db: db,
-	}
+func NewUserRepository(db *database.Database) *UserRepository {
+	return &UserRepository{db: db}
 }
 
-func (r *AuthRepository) CreateUser(email, password string) (string, error) {
+func (r *UserRepository) Create(
+	ctx context.Context,
+	user *model.User,
+) error {
+
 	query := `
-	INSERT INTO users (email, password) VALUES ($1, $2) RETURNING id
+	INSERT INTO users (
+		email,
+		phone_number,
+		password_hash,
+		account_type
+	)
+	VALUES ($1, $2, $3, $4)
+	RETURNING id, created_at, updated_at
 	`
-	var userID string
-	err := r.db.QueryRow(query, email, password).Scan(&userID)
+
+	return r.db.Pool.QueryRowContext(
+		ctx,
+		query,
+		user.Email,
+		user.PhoneNumber,
+		user.PasswordHash,
+		user.AccountType,
+	).Scan(
+		&user.ID,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+}
+
+func (r *UserRepository) GetByEmail(
+	ctx context.Context,
+	email string,
+) (*model.User, error) {
+
+	query := `
+	SELECT
+		id,
+		email,
+		phone_number,
+		password_hash,
+		is_verified,
+		account_type,
+		created_at,
+		updated_at,
+		deleted_at
+	FROM users
+	WHERE email = $1
+	`
+
+	var user model.User
+
+	err := r.db.QueryRowContext(
+		ctx,
+		query,
+		email,
+	).Scan(
+		&user.ID,
+		&user.Email,
+		&user.PhoneNumber,
+		&user.PasswordHash,
+		&user.IsVerified,
+		&user.AccountType,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+		&user.DeletedAt,
+	)
+
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return userID, nil
+
+	return &user, nil
 }

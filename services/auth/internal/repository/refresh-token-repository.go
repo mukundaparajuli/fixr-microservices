@@ -1,29 +1,102 @@
 package repository
 
-func (r *AuthRepository) CreateRefreshToken(userID, token string) error {
-	query := `
-	INSERT INTO refresh_tokens (user_id, token) VALUES ($1, $2)
-	`
-	_, err := r.db.Exec(query, userID, token)
-	return err
+import (
+	"context"
+	"database/sql"
+
+	"github.com/mukundaparajuli/fixr/auth/internal/config/model"
+)
+
+type RefreshTokenRepository struct {
+	db *sql.DB
 }
 
-func (r *AuthRepository) GetRefreshToken(token string) (string, error) {
+func NewRefreshTokenRepository(db *sql.DB) *RefreshTokenRepository {
+	return &RefreshTokenRepository{db: db}
+}
+
+func (r *RefreshTokenRepository) Create(
+	ctx context.Context,
+	token *model.RefreshToken,
+) error {
+
 	query := `
-	SELECT user_id FROM refresh_tokens WHERE token = $1
+	INSERT INTO refresh_tokens (
+		user_id,
+		token_hash,
+		expires_at
+	)
+	VALUES ($1, $2, $3)
+	RETURNING id, created_at
 	`
-	var userID string
-	err := r.db.QueryRow(query, token).Scan(&userID)
+
+	return r.db.QueryRowContext(
+		ctx,
+		query,
+		token.UserID,
+		token.TokenHash,
+		token.ExpiresAt,
+	).Scan(
+		&token.ID,
+		&token.CreatedAt,
+	)
+}
+
+func (r *RefreshTokenRepository) GetByHash(
+	ctx context.Context,
+	hash string,
+) (*model.RefreshToken, error) {
+
+	query := `
+	SELECT
+		id,
+		user_id,
+		token_hash,
+		is_revoked,
+		expires_at,
+		created_at
+	FROM refresh_tokens
+	WHERE token_hash = $1
+	`
+
+	var token model.RefreshToken
+
+	err := r.db.QueryRowContext(
+		ctx,
+		query,
+		hash,
+	).Scan(
+		&token.ID,
+		&token.UserID,
+		&token.TokenHash,
+		&token.IsRevoked,
+		&token.ExpiresAt,
+		&token.CreatedAt,
+	)
+
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return userID, nil
+
+	return &token, nil
 }
 
-func (r *AuthRepository) RevokeRefreshTokensByUserID(userID string) error {
+func (r *RefreshTokenRepository) Revoke(
+	ctx context.Context,
+	tokenID string,
+) error {
+
 	query := `
-	UPDATE refresh_tokens SET is_revoked = true WHERE user_id = $1
+	UPDATE refresh_tokens
+	SET is_revoked = true
+	WHERE id = $1
 	`
-	_, err := r.db.Exec(query, userID)
+
+	_, err := r.db.ExecContext(
+		ctx,
+		query,
+		tokenID,
+	)
+
 	return err
 }

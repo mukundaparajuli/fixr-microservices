@@ -6,7 +6,10 @@ import (
 
 	"github.com/mukundaparajuli/fixr/auth/internal/config"
 	"github.com/mukundaparajuli/fixr/auth/internal/database"
+	"github.com/mukundaparajuli/fixr/auth/internal/handler"
+	"github.com/mukundaparajuli/fixr/auth/internal/repository"
 	"github.com/mukundaparajuli/fixr/auth/internal/router"
+	"github.com/mukundaparajuli/fixr/auth/internal/service"
 	"github.com/mukundaparajuli/fixr/shared/logger"
 )
 
@@ -33,10 +36,26 @@ func main() {
 	defer db.Close()
 	log.Info().Msg("Successfully connected to the database")
 
-	// handle routes
-	r := router.NewRouter()
+	userRepo := repository.NewUserRepository(db)
+	refreshRepo := repository.NewRefreshTokenRepository(db)
+	authTokenRepo := repository.NewAuthTokenRepository(db)
 
-	// pass service URLs from config
+	passwordService := service.NewPasswordService()
+	jwtService := service.NewJWTService(cfg.JWTSecret)
+	refreshService := service.NewRefreshTokenService(refreshRepo)
+
+	authService := service.NewAuthService(
+		userRepo,
+		refreshRepo,
+		authTokenRepo,
+		passwordService,
+		jwtService,
+		refreshService,
+	)
+
+	authHandler := handler.NewAuthHandler(authService)
+
+	router := router.NewRouter(authHandler)
 
 	log.Info().Msgf("AuthService is running on port %d", cfg.Server.Port)
 	srv := &http.Server{
