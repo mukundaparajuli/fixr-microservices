@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/go-chi/chi/v5/middleware"
 	"github.com/mukundaparajuli/fixr/auth/internal/config"
 	"github.com/mukundaparajuli/fixr/auth/internal/database"
 	"github.com/mukundaparajuli/fixr/auth/internal/router"
@@ -36,13 +35,6 @@ func main() {
 
 	// handle routes
 	r := router.NewRouter()
-	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
-	r.Use(middleware.Recoverer)
-
-	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("OK"))
-	})
 
 	// pass service URLs from config
 

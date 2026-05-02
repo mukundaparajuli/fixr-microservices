@@ -1,35 +1,41 @@
-package handlers
+// handler/auth_handler.go
+package handler
 
-import "net/http"
+import (
+	"encoding/json"
+	"net/http"
+
+	service "github.com/mukundaparajuli/fixr/auth/internal/services"
+)
 
 type AuthHandler struct {
-	// add dependencies like database, cache, etc here
+	authService *service.AuthService
 }
 
-func NewAuthHandler() *AuthHandler {
-	return &AuthHandler{}
+func NewAuthHandler(authService *service.AuthService) *AuthHandler {
+	return &AuthHandler{
+		authService: authService,
+	}
+}
+
+type RegisterRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
 }
 
 func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
-	// register your routes and handlers here
-}
+	var req RegisterRequest
 
-func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
-	// implement login logic here
-}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid body", http.StatusBadRequest)
+		return
+	}
 
-func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
-	// implement logout logic here
-}
+	user, err := h.authService.Register(req.Email, req.Password)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 
-func (h *AuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) {
-	// implement token refresh logic here
-}
-
-func (h *AuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
-	// implement forgot password logic here
-}
-
-func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
-	// implement reset password logic here
+	json.NewEncoder(w).Encode(user)
 }
