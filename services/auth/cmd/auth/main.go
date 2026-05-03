@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 	"github.com/mukundaparajuli/fixr/auth/internal/config"
 	"github.com/mukundaparajuli/fixr/auth/internal/database"
+	"github.com/mukundaparajuli/fixr/auth/internal/handler"
+	"github.com/mukundaparajuli/fixr/auth/internal/repository"
+	"github.com/mukundaparajuli/fixr/auth/internal/router"
+	"github.com/mukundaparajuli/fixr/auth/internal/service"
 	"github.com/mukundaparajuli/fixr/shared/logger"
 )
 
@@ -34,17 +36,26 @@ func main() {
 	defer db.Close()
 	log.Info().Msg("Successfully connected to the database")
 
-	// handle routes
-	r := chi.NewRouter()
-	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
-	r.Use(middleware.Recoverer)
+	userRepo := repository.NewUserRepository(db)
+	refreshRepo := repository.NewRefreshTokenRepository(db)
+	authTokenRepo := repository.NewAuthTokenRepository(db)
 
-	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("OK"))
-	})
+	passwordService := service.NewPasswordService()
+	jwtService := service.NewJWTService(cfg.JWTSecret)
+	refreshService := service.NewRefreshTokenService(refreshRepo)
 
-	// pass service URLs from config
+	authService := service.NewAuthService(
+		userRepo,
+		refreshRepo,
+		authTokenRepo,
+		passwordService,
+		jwtService,
+		refreshService,
+	)
+
+	authHandler := handler.NewAuthHandler(authService)
+
+	router := router.NewRouter(authHandler)
 
 	log.Info().Msgf("AuthService is running on port %d", cfg.Server.Port)
 	srv := &http.Server{
