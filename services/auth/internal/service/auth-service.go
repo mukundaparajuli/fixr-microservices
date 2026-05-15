@@ -2,8 +2,16 @@ package service
 
 import (
 	"context"
+	"errors"
 
+	"github.com/mukundaparajuli/fixr/auth/internal/config/model"
+	"github.com/mukundaparajuli/fixr/auth/internal/dto"
 	"github.com/mukundaparajuli/fixr/auth/internal/repository"
+)
+
+var (
+	ErrUserAlreadyExists  = errors.New("user already exists")
+	ErrInvalidCredentials = errors.New("invalid credentials")
 )
 
 type AuthService struct {
@@ -33,22 +41,37 @@ func NewAuthService(
 	}
 }
 
-// LOGIN RESPONSE
-type AuthResponse struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
+// REGISTER FLOW
+func (s *AuthService) Register(ctx context.Context, req dto.CreateUserDTO) error {
+	existing, _ := s.userRepo.GetByEmail(ctx, req.Email)
+	if existing != nil {
+		return ErrUserAlreadyExists
+	}
+
+	hash, err := s.passwordService.Hash(req.Password)
+	if err != nil {
+		return err
+	}
+
+	user := &model.User{
+		Email:        req.Email,
+		PhoneNumber:  &req.PhoneNumber,
+		PasswordHash: hash,
+		AccountType:  req.AccountType,
+	}
+
+	return s.userRepo.Create(ctx, user)
 }
 
 // LOGIN FLOW
-func (s *AuthService) Login(ctx context.Context, email, password string) (*AuthResponse, error) {
-
+func (s *AuthService) Login(ctx context.Context, email, password string) (*dto.AuthResponseDTO, error) {
 	user, err := s.userRepo.GetByEmail(ctx, email)
 	if err != nil {
-		return nil, err
+		return nil, ErrInvalidCredentials
 	}
 
-	if !s.passwordService.Verify(user.PasswordHash, password) {
-		return nil, err
+	if user == nil || !s.passwordService.Verify(user.PasswordHash, password) {
+		return nil, ErrInvalidCredentials
 	}
 
 	accessToken, err := s.jwtService.GenerateAccessToken(user.ID)
@@ -61,15 +84,14 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*AuthR
 		return nil, err
 	}
 
-	return &AuthResponse{
+	return &dto.AuthResponseDTO{
 		AccessToken:  accessToken,
 		RefreshToken: refreshToken,
 	}, nil
 }
 
 // REFRESH FLOW
-func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*AuthResponse, error) {
-
+func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*dto.AuthResponseDTO, error) {
 	userID, err := s.refreshTokenService.Validate(ctx, refreshToken)
 	if err != nil {
 		return nil, err
@@ -85,8 +107,42 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshToken string) (*A
 		return nil, err
 	}
 
-	return &AuthResponse{
+	return &dto.AuthResponseDTO{
 		AccessToken:  newAccess,
 		RefreshToken: newRefresh,
 	}, nil
+}
+
+// LOGOUT FLOW
+func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
+	return s.refreshTokenService.Revoke(ctx, refreshToken)
+}
+
+// FORGOT PASSWORD FLOW
+func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
+	user, err := s.userRepo.GetByEmail(ctx, email)
+	if err != nil {
+		// Return success even if user not found (security best practice)
+		return nil
+	}
+
+	if user == nil {
+		// Return success even if user not found (security best practice)
+		return nil
+	}
+
+	// TODO: Implement password reset token generation and email sending
+	// For now, just return success
+	return nil
+}
+
+// RESET PASSWORD FLOW
+func (s *AuthService) ResetPassword(ctx context.Context, token, newPassword string) error {
+	// TODO: Implement password reset token validation
+	// This should:
+	// 1. Validate the reset token
+	// 2. Hash the new password
+	// 3. Update the user's password hash
+	// 4. Mark the reset token as used
+	return errors.New("password reset not yet implemented")
 }

@@ -2,16 +2,16 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/mukundaparajuli/fixr/auth/internal/config/model"
+	"github.com/mukundaparajuli/fixr/auth/internal/database"
 )
 
 type AuthTokenRepository struct {
-	db *sql.DB
+	db *database.Database
 }
 
-func NewAuthTokenRepository(db *sql.DB) *AuthTokenRepository {
+func NewAuthTokenRepository(db *database.Database) *AuthTokenRepository {
 	return &AuthTokenRepository{db: db}
 }
 
@@ -31,7 +31,7 @@ func (r *AuthTokenRepository) Create(
 	RETURNING id, created_at
 	`
 
-	return r.db.QueryRowContext(
+	return r.db.Pool.QueryRow(
 		ctx,
 		query,
 		token.UserID,

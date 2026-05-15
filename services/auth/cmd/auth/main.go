@@ -55,12 +55,14 @@ func main() {
 
 	authHandler := handler.NewAuthHandler(authService)
 
-	router := router.NewRouter(authHandler)
+	router := router.NewRouter(router.RouterDeps{
+		AuthHandler: authHandler,
+	})
 
 	log.Info().Msgf("AuthService is running on port %d", cfg.Server.Port)
 	srv := &http.Server{
 		Addr:    fmt.Sprintf(":%d", cfg.Server.Port),
-		Handler: r,
+		Handler: router,
 	}
 
 	if err := srv.ListenAndServe(); err != nil {

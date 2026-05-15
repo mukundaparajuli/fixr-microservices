@@ -2,16 +2,16 @@ package repository
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/mukundaparajuli/fixr/auth/internal/config/model"
+	"github.com/mukundaparajuli/fixr/auth/internal/database"
 )
 
 type RefreshTokenRepository struct {
-	db *sql.DB
+	db *database.Database
 }
 
-func NewRefreshTokenRepository(db *sql.DB) *RefreshTokenRepository {
+func NewRefreshTokenRepository(db *database.Database) *RefreshTokenRepository {
 	return &RefreshTokenRepository{db: db}
 }
 
@@ -30,7 +30,7 @@ func (r *RefreshTokenRepository) Create(
 	RETURNING id, created_at
 	`
 
-	return r.db.QueryRowContext(
+	return r.db.Pool.QueryRow(
 		ctx,
 		query,
 		token.UserID,
@@ -61,7 +61,7 @@ func (r *RefreshTokenRepository) GetByHash(
 
 	var token model.RefreshToken
 
-	err := r.db.QueryRowContext(
+	err := r.db.Pool.QueryRow(
 		ctx,
 		query,
 		hash,
@@ -92,7 +92,7 @@ func (r *RefreshTokenRepository) Revoke(
 	WHERE id = $1
 	`
 
-	_, err := r.db.ExecContext(
+	_, err := r.db.Pool.Exec(
 		ctx,
 		query,
 		tokenID,

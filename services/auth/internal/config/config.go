@@ -16,9 +16,10 @@ import (
 type Config struct {
 	config.Primary
 
-	Service  Service  `koanf:"service" validate:"required"`
-	Server   Server   `koanf:"server" validate:"required"`
-	Database Database `koanf:"database" validate:"required"`
+	Service   Service  `koanf:"service" validate:"required"`
+	Server    Server   `koanf:"server" validate:"required"`
+	Database  Database `koanf:"database" validate:"required"`
+	JWTSecret string   `koanf:"jwt_secret" validate:"required"`
 }
 
 type Service struct {
