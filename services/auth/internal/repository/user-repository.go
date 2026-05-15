@@ -11,6 +11,13 @@ type UserRepository struct {
 	db *database.Database
 }
 
+type CreateUserDTO struct {
+	Email        string
+	PhoneNumber  string
+	PasswordHash string
+	AccountType  string
+}
+
 func NewUserRepository(db *database.Database) *UserRepository {
 	return &UserRepository{db: db}
 }
@@ -31,7 +38,7 @@ func (r *UserRepository) Create(
 	RETURNING id, created_at, updated_at
 	`
 
-	return r.db.Pool.QueryRowContext(
+	return r.db.Pool.QueryRow(
 		ctx,
 		query,
 		user.Email,
@@ -67,7 +74,7 @@ func (r *UserRepository) GetByEmail(
 
 	var user model.User
 
-	err := r.db.QueryRowContext(
+	err := r.db.Pool.QueryRow(
 		ctx,
 		query,
 		email,

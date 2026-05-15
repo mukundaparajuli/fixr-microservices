@@ -22,13 +22,9 @@ func NewRouter(deps RouterDeps) http.Handler {
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 
-	// Health check
-	r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("OK"))
-	})
-
 	// Auth routes
 	r.Route("/auth", func(r chi.Router) {
+		r.Post("/register", deps.AuthHandler.Register)
 		r.Post("/login", deps.AuthHandler.Login)
 		r.Post("/logout", deps.AuthHandler.Logout)
 		r.Post("/refresh", deps.AuthHandler.RefreshToken)
