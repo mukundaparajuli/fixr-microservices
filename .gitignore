@@ -5,5 +5,6 @@
 !infra/.env.example
 .env.api-gateway
 .env.auth-service
+.env.requests
 
 personal-notes/
