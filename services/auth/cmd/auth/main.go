@@ -25,7 +25,6 @@ func main() {
 		Environment: cfg.Primary.Env,
 		LogLevel:    cfg.Primary.LogLevel,
 	})
-
 	log.Info().Msg("AuthService is starting up...")
 
 	// connect to the database
@@ -41,9 +40,8 @@ func main() {
 	authTokenRepo := repository.NewAuthTokenRepository(db)
 
 	passwordService := service.NewPasswordService()
-	jwtService := service.NewJWTService(cfg.JWTSecret)
+	jwtService := service.NewJWTService(cfg.JWT.JWTSecret)
 	refreshService := service.NewRefreshTokenService(refreshRepo)
-
 	authService := service.NewAuthService(
 		userRepo,
 		refreshRepo,
