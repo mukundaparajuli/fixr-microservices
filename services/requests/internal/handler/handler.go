@@ -1,13 +1,15 @@
 package handler
 
+import "github.com/mukundaparajuli/fixr/requests/internal/service"
+
 type RequestsHandler struct {
-	profileHandler *ProfileHandler
-	requestHandler *RequestHandler
+	ProfileHandler *ProfileHandler
+	RequestHandler *RequestHandler
 }
 
-func NewRequestsHandler() *RequestsHandler {
+func NewRequestsHandler(requestsService *service.RequestsService) *RequestsHandler {
 	return &RequestsHandler{
-		profileHandler: NewProfileHandler(),
-		requestHandler: NewRequestHandler(),
+		ProfileHandler: NewProfileHandler(requestsService),
+		RequestHandler: NewRequestHandler(requestsService),
 	}
 }

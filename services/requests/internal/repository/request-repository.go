@@ -26,12 +26,13 @@ func (r *RequestRepository) Create(
 	INSERT INTO requests (
 		title,
 		description,
-		status,
 		category,
+		location,
+		status,
 		requester_id,
 		fixer_id
 	)
-	VALUES ($1, $2, $3, $4, $5, $6)
+	VALUES ($1, $2, $3, CASE WHEN $4::text IS NULL OR $4 = '' THEN NULL ELSE ST_GeogFromText($4) END, $5, $6, $7)
 	RETURNING id, created_at, updated_at
 	`
 
@@ -40,8 +41,9 @@ func (r *RequestRepository) Create(
 		query,
 		req.Title,
 		req.Description,
-		req.Status,
 		req.CategoryID,
+		req.Location,
+		req.Status,
 		req.RequesterID,
 		req.FixerID,
 	).Scan(
@@ -57,7 +59,17 @@ func (r *RequestRepository) GetByID(
 ) (*model.Request, error) {
 
 	query := `
-	SELECT id, title, description, status, category, requester_id, fixer_id, created_at, updated_at
+	SELECT
+		id,
+		title,
+		description,
+		status,
+		category,
+		CASE WHEN location IS NULL THEN NULL ELSE ST_AsText(location::geometry) END AS location,
+		requester_id,
+		fixer_id,
+		created_at,
+		updated_at
 	FROM requests
 	WHERE id = $1
 	AND deleted_at IS NULL
@@ -71,6 +83,7 @@ func (r *RequestRepository) GetByID(
 		&req.Description,
 		&req.Status,
 		&req.CategoryID,
+		&req.Location,
 		&req.RequesterID,
 		&req.FixerID,
 		&req.CreatedAt,
@@ -89,7 +102,17 @@ func (r *RequestRepository) GetAll(
 ) ([]*model.Request, error) {
 
 	query := `
-	SELECT id, title, description, status, category, requester_id, fixer_id, created_at, updated_at
+	SELECT
+		id,
+		title,
+		description,
+		status,
+		category,
+		CASE WHEN location IS NULL THEN NULL ELSE ST_AsText(location::geometry) END AS location,
+		requester_id,
+		fixer_id,
+		created_at,
+		updated_at
 	FROM requests
 	WHERE deleted_at IS NULL
 	`
@@ -111,6 +134,7 @@ func (r *RequestRepository) GetAll(
 			&req.Description,
 			&req.Status,
 			&req.CategoryID,
+			&req.Location,
 			&req.RequesterID,
 			&req.FixerID,
 			&req.CreatedAt,
@@ -125,6 +149,39 @@ func (r *RequestRepository) GetAll(
 	return list, rows.Err()
 }
 
+func (r *RequestRepository) Update(
+	ctx context.Context,
+	req *model.Request,
+) error {
+
+	query := `
+	UPDATE requests
+	SET title = $1,
+		description = $2,
+		category = $3,
+		location = CASE WHEN $4::text IS NULL OR $4 = '' THEN NULL ELSE ST_GeogFromText($4) END,
+		status = $5,
+		requester_id = $6,
+		fixer_id = $7
+	WHERE id = $8
+	AND deleted_at IS NULL
+	RETURNING updated_at
+	`
+
+	return r.db.Pool.QueryRow(
+		ctx,
+		query,
+		req.Title,
+		req.Description,
+		req.CategoryID,
+		req.Location,
+		req.Status,
+		req.RequesterID,
+		req.FixerID,
+		req.ID,
+	).Scan(&req.UpdatedAt)
+}
+
 func (r *RequestRepository) SoftDelete(
 	ctx context.Context,
 	id uuid.UUID,
@@ -132,8 +189,7 @@ func (r *RequestRepository) SoftDelete(
 
 	query := `
 	UPDATE requests
-	SET deleted_at = NOW(),
-		updated_at = NOW()
+	SET deleted_at = NOW()
 	WHERE id = $1
 	AND deleted_at IS NULL
 	`

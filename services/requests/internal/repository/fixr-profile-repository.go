@@ -28,9 +28,10 @@ func (r *FixrProfileRepository) Create(
 		full_name,
 		email,
 		phone_number,
+		profile_picture_url,
 		location
 	)
-	VALUES ($1, $2, $3, $4, $5)
+	VALUES ($1, $2, $3, $4, $5, CASE WHEN $6::text IS NULL OR $6 = '' THEN NULL ELSE ST_GeogFromText($6) END)
 	RETURNING id, created_at, updated_at
 	`
 
@@ -41,6 +42,7 @@ func (r *FixrProfileRepository) Create(
 		profile.FullName,
 		profile.Email,
 		profile.PhoneNumber,
+		profile.ProfilePictureURL,
 		profile.Location,
 	).Scan(
 		&profile.ID,
@@ -55,7 +57,16 @@ func (r *FixrProfileRepository) GetByUserID(
 ) (*model.FixrProfile, error) {
 
 	query := `
-	SELECT id, user_id, full_name, email, phone_number, location, created_at, updated_at
+	SELECT
+		id,
+		user_id,
+		full_name,
+		email,
+		phone_number,
+		profile_picture_url,
+		CASE WHEN location IS NULL THEN NULL ELSE ST_AsText(location::geometry) END AS location,
+		created_at,
+		updated_at
 	FROM fixr_profiles
 	WHERE user_id = $1
 	AND deleted_at IS NULL
@@ -69,6 +80,7 @@ func (r *FixrProfileRepository) GetByUserID(
 		&profile.FullName,
 		&profile.Email,
 		&profile.PhoneNumber,
+		&profile.ProfilePictureURL,
 		&profile.Location,
 		&profile.CreatedAt,
 		&profile.UpdatedAt,
@@ -91,9 +103,9 @@ func (r *FixrProfileRepository) Update(
 	SET full_name = $1,
 		email = $2,
 		phone_number = $3,
-		location = $4,
-		updated_at = NOW()
-	WHERE user_id = $5
+		profile_picture_url = $4,
+		location = CASE WHEN $5::text IS NULL OR $5 = '' THEN NULL ELSE ST_GeogFromText($5) END
+	WHERE user_id = $6
 	AND deleted_at IS NULL
 	RETURNING updated_at
 	`
@@ -104,6 +116,7 @@ func (r *FixrProfileRepository) Update(
 		profile.FullName,
 		profile.Email,
 		profile.PhoneNumber,
+		profile.ProfilePictureURL,
 		profile.Location,
 		profile.UserID,
 	).Scan(&profile.UpdatedAt)
@@ -116,8 +129,7 @@ func (r *FixrProfileRepository) SoftDelete(
 
 	query := `
 	UPDATE fixr_profiles
-	SET deleted_at = NOW(),
-		updated_at = NOW()
+	SET deleted_at = NOW()
 	WHERE user_id = $1
 	AND deleted_at IS NULL
 	`
@@ -131,7 +143,16 @@ func (r *FixrProfileRepository) GetAll(
 ) ([]*model.FixrProfile, error) {
 
 	query := `
-	SELECT id, user_id, full_name, email, phone_number, location, created_at, updated_at
+	SELECT
+		id,
+		user_id,
+		full_name,
+		email,
+		phone_number,
+		profile_picture_url,
+		CASE WHEN location IS NULL THEN NULL ELSE ST_AsText(location::geometry) END AS location,
+		created_at,
+		updated_at
 	FROM fixr_profiles
 	WHERE deleted_at IS NULL
 	`
@@ -153,6 +174,7 @@ func (r *FixrProfileRepository) GetAll(
 			&profile.FullName,
 			&profile.Email,
 			&profile.PhoneNumber,
+			&profile.ProfilePictureURL,
 			&profile.Location,
 			&profile.CreatedAt,
 			&profile.UpdatedAt,

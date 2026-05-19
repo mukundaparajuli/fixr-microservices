@@ -6,7 +6,10 @@ import (
 
 	"github.com/mukundaparajuli/fixr/requests/internal/config"
 	"github.com/mukundaparajuli/fixr/requests/internal/database"
+	"github.com/mukundaparajuli/fixr/requests/internal/handler"
+	"github.com/mukundaparajuli/fixr/requests/internal/repository"
 	"github.com/mukundaparajuli/fixr/requests/internal/router"
+	"github.com/mukundaparajuli/fixr/requests/internal/service"
 	"github.com/mukundaparajuli/fixr/shared/logger"
 )
 
@@ -32,9 +35,24 @@ func main() {
 	defer db.Close()
 	log.Info().Msg("Successfully connected to the database")
 
-	// initialize repositories, services, handlers, and router here...
+	userProfileRepo := repository.NewUserProfileRepository(db)
+	fixrProfileRepo := repository.NewFixrProfileRepository(db)
+	categoryRepo := repository.NewCategoryRepository(db)
+	requestRepo := repository.NewRequestRepository(db)
+	vehicleRepo := repository.NewVehicleRepository(db)
+
+	requestsService := service.NewRequestsService(
+		userProfileRepo,
+		fixrProfileRepo,
+		categoryRepo,
+		requestRepo,
+		vehicleRepo,
+	)
+
+	requestsHandler := handler.NewRequestsHandler(requestsService)
 	router := router.NewRouter(router.RouterDeps{
-		// pass handlers here
+		ProfileHandler: requestsHandler.ProfileHandler,
+		RequestHandler: requestsHandler.RequestHandler,
 	})
 
 	log.Info().Msgf("RequestsService is running on port %d", cfg.Server.Port)
