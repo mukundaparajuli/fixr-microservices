@@ -127,6 +127,37 @@ func (r *VehicleRepository) GetByUserID(
 	return list, rows.Err()
 }
 
+func (r *VehicleRepository) Update(
+	ctx context.Context,
+	vehicle *model.Vehicle,
+) error {
+
+	query := `
+	UPDATE vehicles
+	SET user_id = $1,
+		make = $2,
+		model = $3,
+		year = $4,
+		license_plate = $5,
+		metadata = $6
+	WHERE id = $7
+	AND deleted_at IS NULL
+	RETURNING updated_at
+	`
+
+	return r.db.Pool.QueryRow(
+		ctx,
+		query,
+		vehicle.UserID,
+		vehicle.Make,
+		vehicle.Model,
+		vehicle.Year,
+		vehicle.LicensePlate,
+		vehicle.Metadata,
+		vehicle.ID,
+	).Scan(&vehicle.UpdatedAt)
+}
+
 func (r *VehicleRepository) SoftDelete(
 	ctx context.Context,
 	id uuid.UUID,
@@ -134,8 +165,7 @@ func (r *VehicleRepository) SoftDelete(
 
 	query := `
 	UPDATE vehicles
-	SET deleted_at = NOW(),
-		updated_at = NOW()
+	SET deleted_at = NOW()
 	WHERE id = $1
 	AND deleted_at IS NULL
 	`

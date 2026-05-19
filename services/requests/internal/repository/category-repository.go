@@ -72,6 +72,34 @@ func (r *CategoryRepository) GetByID(
 	return c, nil
 }
 
+func (r *CategoryRepository) GetByName(
+	ctx context.Context,
+	name string,
+) (*model.Category, error) {
+
+	query := `
+	SELECT id, name, description, created_at, updated_at
+	FROM categories
+	WHERE name = $1
+	AND deleted_at IS NULL
+	`
+
+	category := &model.Category{}
+
+	err := r.db.Pool.QueryRow(ctx, query, name).Scan(
+		&category.ID,
+		&category.Name,
+		&category.Description,
+		&category.CreatedAt,
+		&category.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return category, nil
+}
+
 func (r *CategoryRepository) GetAll(
 	ctx context.Context,
 ) ([]*model.Category, error) {
@@ -109,6 +137,29 @@ func (r *CategoryRepository) GetAll(
 	return list, rows.Err()
 }
 
+func (r *CategoryRepository) Update(
+	ctx context.Context,
+	category *model.Category,
+) error {
+
+	query := `
+	UPDATE categories
+	SET name = $1,
+		description = $2
+	WHERE id = $3
+	AND deleted_at IS NULL
+	RETURNING updated_at
+	`
+
+	return r.db.Pool.QueryRow(
+		ctx,
+		query,
+		category.Name,
+		category.Description,
+		category.ID,
+	).Scan(&category.UpdatedAt)
+}
+
 func (r *CategoryRepository) SoftDelete(
 	ctx context.Context,
 	id uuid.UUID,
@@ -116,8 +167,7 @@ func (r *CategoryRepository) SoftDelete(
 
 	query := `
 	UPDATE categories
-	SET deleted_at = NOW(),
-		updated_at = NOW()
+	SET deleted_at = NOW()
 	WHERE id = $1
 	AND deleted_at IS NULL
 	`

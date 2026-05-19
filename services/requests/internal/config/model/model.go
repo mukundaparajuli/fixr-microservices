@@ -56,6 +56,7 @@ type Request struct {
 	Description *string
 	Status      RequestStatus
 	CategoryID  uuid.UUID
+	Location    *string
 	RequesterID uuid.UUID
 	FixerID     *uuid.UUID
 	CreatedAt   time.Time

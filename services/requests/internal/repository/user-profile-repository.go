@@ -27,9 +27,10 @@ func (r *UserProfileRepository) Create(
 		user_id,
 		full_name,
 		email,
-		phone_number
+		phone_number,
+		profile_picture_url
 	)
-	VALUES ($1, $2, $3, $4)
+	VALUES ($1, $2, $3, $4, $5)
 	RETURNING id, created_at, updated_at
 	`
 
@@ -40,6 +41,7 @@ func (r *UserProfileRepository) Create(
 		profile.FullName,
 		profile.Email,
 		profile.PhoneNumber,
+		profile.ProfilePictureURL,
 	).Scan(
 		&profile.ID,
 		&profile.CreatedAt,
@@ -53,7 +55,7 @@ func (r *UserProfileRepository) GetByUserID(
 ) (*model.UserProfile, error) {
 
 	query := `
-	SELECT id, user_id, full_name, email, phone_number, created_at, updated_at
+	SELECT id, user_id, full_name, email, phone_number, profile_picture_url, created_at, updated_at
 	FROM user_profiles
 	WHERE user_id = $1
 	AND deleted_at IS NULL
@@ -67,6 +69,7 @@ func (r *UserProfileRepository) GetByUserID(
 		&profile.FullName,
 		&profile.Email,
 		&profile.PhoneNumber,
+		&profile.ProfilePictureURL,
 		&profile.CreatedAt,
 		&profile.UpdatedAt,
 	)
@@ -88,8 +91,8 @@ func (r *UserProfileRepository) Update(
 	SET full_name = $1,
 		email = $2,
 		phone_number = $3,
-		updated_at = NOW()
-	WHERE user_id = $4
+		profile_picture_url = $4
+	WHERE user_id = $5
 	AND deleted_at IS NULL
 	RETURNING updated_at
 	`
@@ -100,6 +103,7 @@ func (r *UserProfileRepository) Update(
 		profile.FullName,
 		profile.Email,
 		profile.PhoneNumber,
+		profile.ProfilePictureURL,
 		profile.UserID,
 	).Scan(&profile.UpdatedAt)
 }
@@ -111,8 +115,7 @@ func (r *UserProfileRepository) SoftDelete(
 
 	query := `
 	UPDATE user_profiles
-	SET deleted_at = NOW(),
-		updated_at = NOW()
+	SET deleted_at = NOW()
 	WHERE user_id = $1
 	AND deleted_at IS NULL
 	`
@@ -126,7 +129,7 @@ func (r *UserProfileRepository) GetAll(
 ) ([]*model.UserProfile, error) {
 
 	query := `
-	SELECT id, user_id, full_name, email, phone_number, created_at, updated_at
+	SELECT id, user_id, full_name, email, phone_number, profile_picture_url, created_at, updated_at
 	FROM user_profiles
 	WHERE deleted_at IS NULL
 	`
@@ -148,6 +151,7 @@ func (r *UserProfileRepository) GetAll(
 			&profile.FullName,
 			&profile.Email,
 			&profile.PhoneNumber,
+			&profile.ProfilePictureURL,
 			&profile.CreatedAt,
 			&profile.UpdatedAt,
 		); err != nil {
