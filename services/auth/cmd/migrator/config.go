@@ -27,7 +27,7 @@ type Database struct {
 func LoadConfig() (*Config, error) {
 	logger := zerolog.New(os.Stderr).With().Caller().Logger()
 
-	if err := godotenv.Load(".env.auth"); err != nil {
+	if err := godotenv.Load(".env.auth-service"); err != nil {
 		logger.Warn().Err(err).Msg("no .env file found, relying on system env")
 	}
 

@@ -23,7 +23,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 	r.Use(middleware.Recoverer)
 
 	// Auth routes
-	r.Route("/auth", func(r chi.Router) {
+	r.Route("/", func(r chi.Router) {
 		r.Post("/register", deps.AuthHandler.Register)
 		r.Post("/login", deps.AuthHandler.Login)
 		r.Post("/logout", deps.AuthHandler.Logout)

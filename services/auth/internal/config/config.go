@@ -16,10 +16,10 @@ import (
 type Config struct {
 	config.Primary
 
-	Service   Service  `koanf:"service" validate:"required"`
-	Server    Server   `koanf:"server" validate:"required"`
-	Database  Database `koanf:"database" validate:"required"`
-	JWTSecret string   `koanf:"jwt_secret" validate:"required"`
+	Service  Service  `koanf:"service" validate:"required"`
+	Server   Server   `koanf:"server" validate:"required"`
+	Database Database `koanf:"database" validate:"required"`
+	JWT      JWT      `koanf:"jwt" validate:"required"`
 }
 
 type Service struct {
@@ -45,8 +45,8 @@ type Database struct {
 	ConnMaxLifetime int    `koanf:"conn_max_lifetime" validate:"required"`
 }
 
-type Services struct {
-	AuthServiceURL string `koanf:"auth_service_url" validate:"required,url"`
+type JWT struct {
+	JWTSecret string `koanf:"jwt_secret" validate:"required"`
 }
 
 func LoadConfig() (*Config, error) {
@@ -59,7 +59,7 @@ func LoadConfig() (*Config, error) {
 	}
 
 	// Load service-specific env file (optional)
-	if err := godotenv.Load(".env.auth"); err != nil {
+	if err := godotenv.Load(".env.auth-service"); err != nil {
 		logger.Warn().Err(err).Msg("no service .env file found, using system env")
 	}
 
