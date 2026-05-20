@@ -6,5 +6,6 @@
 .env.api-gateway
 .env.auth-service
 .env.requests
+.env.payments
 
 personal-notes/
