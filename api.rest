@@ -80,3 +80,4 @@ Content-Type: application/json
   "token": "{{resetToken}}",
   "new_password": "{{newPassword}}"
 }
+
