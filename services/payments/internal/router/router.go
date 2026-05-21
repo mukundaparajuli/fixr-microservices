@@ -33,7 +33,7 @@ func NewRouter(deps RouterDeps) http.Handler {
 
 	// Topup routes
 	r.Route("/topup", func(r chi.Router) {
-		r.Post("/initiate", deps.TopupHandler.CreateTopup)
+		r.Post("/initiate", deps.TopupHandler.InitiateTopup)
 		r.Post("/verify", deps.TopupHandler.VerifyTopup)
 		r.Get("/", deps.TopupHandler.GetTopupHistory)
 		r.Get("/{id}", deps.TopupHandler.GetTopup)
