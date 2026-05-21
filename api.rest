@@ -1,26 +1,56 @@
 # FIXR API requests
-# Default target is the API gateway. To hit the auth service directly,
-# change @baseUrl to http://localhost:8001.
+# Microservices Architecture:
+# - API Gateway: http://localhost:8080 (routes to other services)
+# - Auth Service: http://localhost:8001 (mounted at /auth on gateway)
+# - Payments Service: http://localhost:8002 (not yet integrated to gateway)
+# - Requests Service: http://localhost:8003 (not yet integrated to gateway)
 
 @gatewayUrl = http://localhost:8080
-@baseUrl = http://localhost:8080
-# @baseUrl = http://localhost:8001
+@authServiceUrl = http://localhost:8001
+@paymentsServiceUrl = http://localhost:8002
+@requestsServiceUrl = http://localhost:8003
 
 @testEmail = fixr-user@example.com
+@testEmail2 = fixr-user2@example.com
 @password = Password123!
 @newPassword = NewPassword123!
 @phoneNumber = +15550000000
 @accountType = customer
 @resetToken = 840915f45d24565f786b062af0262643d4a074833b2cd49439387d07b147db7f
+@userId = 1
+@topupId = 1
+@payoutId = 1
+@requestId = 1
+@jobRequestId = job-123
+
+################################################################################
+# HEALTH CHECKS
+################################################################################
 
 ###
 # Gateway health check
 GET {{gatewayUrl}}/health
 
 ###
+# Auth Service health (direct)
+GET {{authServiceUrl}}/health
+
+###
+# Payments Service health (direct)
+GET {{paymentsServiceUrl}}/health
+
+###
+# Requests Service health (direct)
+GET {{requestsServiceUrl}}/health
+
+################################################################################
+# AUTH SERVICE - User Registration & Authentication
+################################################################################
+
+###
 # Register a user
 # Change @testEmail if the user already exists.
-POST {{baseUrl}}/auth/register
+POST {{gatewayUrl}}/auth/register
 Content-Type: application/json
 
 {
@@ -31,9 +61,32 @@ Content-Type: application/json
 }
 
 ###
+# Register - Direct to Auth Service
+POST {{authServiceUrl}}/register
+Content-Type: application/json
+
+{
+  "email": "{{testEmail2}}",
+  "password": "{{password}}",
+  "phone_number": "{{phoneNumber}}",
+  "account_type": "{{accountType}}"
+}
+
+###
 # Login
 # @name login
-POST {{baseUrl}}/auth/login
+POST {{gatewayUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}",
+  "password": "{{password}}"
+}
+
+###
+# Login - Direct to Auth Service
+# @name loginDirect
+POST {{authServiceUrl}}/login
 Content-Type: application/json
 
 {
@@ -44,17 +97,26 @@ Content-Type: application/json
 ###
 # Refresh access token
 # Run the Login request first so the REST client can reuse the refresh token.
-POST {{baseUrl}}/auth/refresh
+POST {{gatewayUrl}}/auth/refresh
 Content-Type: application/json
 
 {
   "refresh_token": "{{login.response.body.refresh_token}}"
+}
+
+###
+# Refresh - Direct to Auth Service
+POST {{authServiceUrl}}/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "{{loginDirect.response.body.refresh_token}}"
 }
 
 ###
 # Logout
 # Run the Login request first so the REST client can reuse the refresh token.
-POST {{baseUrl}}/auth/logout
+POST {{gatewayUrl}}/auth/logout
 Content-Type: application/json
 
 {
@@ -62,8 +124,26 @@ Content-Type: application/json
 }
 
 ###
+# Logout - Direct to Auth Service
+POST {{authServiceUrl}}/logout
+Content-Type: application/json
+
+{
+  "refresh_token": "{{loginDirect.response.body.refresh_token}}"
+}
+
+###
 # Forgot password
-POST {{baseUrl}}/auth/forgot-password
+POST {{gatewayUrl}}/auth/forgot-password
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}"
+}
+
+###
+# Forgot password - Direct to Auth Service
+POST {{authServiceUrl}}/forgot-password
 Content-Type: application/json
 
 {
@@ -73,11 +153,386 @@ Content-Type: application/json
 ###
 # Reset password
 # Paste a real reset token into @resetToken before running this request.
-POST {{baseUrl}}/auth/reset-password
+POST {{gatewayUrl}}/auth/reset-password
 Content-Type: application/json
 
 {
   "token": "{{resetToken}}",
   "new_password": "{{newPassword}}"
 }
+
+###
+# Reset password - Direct to Auth Service
+POST {{authServiceUrl}}/reset-password
+Content-Type: application/json
+
+{
+  "token": "{{resetToken}}",
+  "new_password": "{{newPassword}}"
+}
+
+################################################################################
+# PAYMENTS SERVICE - Wallet Management
+################################################################################
+
+###
+# Get user wallet
+GET {{paymentsServiceUrl}}/wallet/me
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Get wallet (with token from login)
+GET {{paymentsServiceUrl}}/wallet/me
+Authorization: Bearer {{loginDirect.response.body.access_token}}
+
+################################################################################
+# PAYMENTS SERVICE - Topups (Load money into wallet)
+################################################################################
+
+###
+# Initiate topup
+POST {{paymentsServiceUrl}}/topup/initiate
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "amount": 1000,
+  "currency": "NPR",
+  "provider": "khalti"
+}
+
+###
+# Verify topup
+POST {{paymentsServiceUrl}}/topup/verify
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "transaction_id": "transaction-123",
+  "provider_id": "khalti-transaction-456"
+}
+
+###
+# Get topup history
+GET {{paymentsServiceUrl}}/topup/
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Get topup history with pagination
+GET {{paymentsServiceUrl}}/topup/?limit=10&offset=0
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Get topup details
+GET {{paymentsServiceUrl}}/topup/{{topupId}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+################################################################################
+# PAYMENTS SERVICE - Job Payments (Hold and Release funds)
+################################################################################
+
+###
+# Hold payment for job request
+POST {{paymentsServiceUrl}}/job-payments/hold
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "request_id": "{{jobRequestId}}",
+  "amount": 500,
+  "currency": "NPR"
+}
+
+###
+# Release payment for job request
+POST {{paymentsServiceUrl}}/job-payments/release
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "request_id": "{{jobRequestId}}"
+}
+
+###
+# Refund payment for job request
+POST {{paymentsServiceUrl}}/job-payments/refund
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "request_id": "{{jobRequestId}}",
+  "reason": "Job cancelled"
+}
+
+###
+# Get job payment status
+GET {{paymentsServiceUrl}}/job-payments/{{jobRequestId}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+################################################################################
+# PAYMENTS SERVICE - Payouts (Withdraw money from wallet)
+################################################################################
+
+###
+# Create payout request
+POST {{paymentsServiceUrl}}/payouts/request
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "amount": 2000,
+  "currency": "NPR",
+  "bank_account_id": "bank-account-123"
+}
+
+###
+# Get payout history
+GET {{paymentsServiceUrl}}/payouts/
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Get payout history with pagination
+GET {{paymentsServiceUrl}}/payouts/?limit=10&offset=0
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Get payout details
+GET {{paymentsServiceUrl}}/payouts/{{payoutId}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+################################################################################
+# PAYMENTS SERVICE - Transactions
+################################################################################
+
+###
+# Get all transactions
+GET {{paymentsServiceUrl}}/transactions
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Get transactions with filters
+GET {{paymentsServiceUrl}}/transactions?type=topup&limit=20&offset=0
+Authorization: Bearer {{login.response.body.access_token}}
+
+################################################################################
+# PAYMENTS SERVICE - Admin Only (Exchange Rates & Wallet Management)
+################################################################################
+
+###
+# Get wallet by user_id (admin only)
+GET {{paymentsServiceUrl}}/admin/wallets/{{userId}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Freeze wallet (admin only)
+POST {{paymentsServiceUrl}}/admin/wallets/{{userId}}/freeze
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "reason": "Suspicious activity"
+}
+
+###
+# Unfreeze wallet (admin only)
+POST {{paymentsServiceUrl}}/admin/wallets/{{userId}}/unfreeze
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "reason": "Issue resolved"
+}
+
+###
+# Set exchange rate (admin only)
+POST {{paymentsServiceUrl}}/admin/exchange-rates
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "from_currency": "USD",
+  "to_currency": "NPR",
+  "rate": 132.5,
+  "effective_from": "2024-01-01T00:00:00Z"
+}
+
+###
+# Get exchange rate history (admin only)
+GET {{paymentsServiceUrl}}/admin/exchange-rates
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Get exchange rate history with filters
+GET {{paymentsServiceUrl}}/admin/exchange-rates?from_currency=USD&to_currency=NPR
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Process payout (admin only)
+POST {{paymentsServiceUrl}}/admin/payouts/{{payoutId}}/process
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "notes": "Payout processing started"
+}
+
+###
+# Complete payout (admin only)
+POST {{paymentsServiceUrl}}/admin/payouts/{{payoutId}}/complete
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "confirmation_id": "bank-confirm-123"
+}
+
+###
+# Fail payout (admin only)
+POST {{paymentsServiceUrl}}/admin/payouts/{{payoutId}}/fail
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "reason": "Bank account closed"
+}
+
+################################################################################
+# REQUESTS SERVICE - User Profiles
+################################################################################
+
+###
+# Create user profile
+POST {{requestsServiceUrl}}/profile/user
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "first_name": "John",
+  "last_name": "Doe",
+  "phone_number": "{{phoneNumber}}",
+  "address": "123 Main St",
+  "city": "Kathmandu",
+  "state": "Bagmati",
+  "zip_code": "44600",
+  "country": "Nepal",
+  "profile_photo_url": "https://example.com/photo.jpg"
+}
+
+###
+# Get user profile
+GET {{requestsServiceUrl}}/profile/user
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Update user profile
+PUT {{requestsServiceUrl}}/profile/user
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "first_name": "Jane",
+  "last_name": "Smith",
+  "phone_number": "+15551234567",
+  "address": "456 Oak Ave",
+  "city": "Kathmandu",
+  "state": "Bagmati",
+  "zip_code": "44600",
+  "country": "Nepal",
+  "profile_photo_url": "https://example.com/photo-new.jpg"
+}
+
+###
+# Delete user profile
+DELETE {{requestsServiceUrl}}/profile/user
+Authorization: Bearer {{login.response.body.access_token}}
+
+################################################################################
+# REQUESTS SERVICE - Fixr Profiles (Service provider profiles)
+################################################################################
+
+###
+# Create fixr profile
+POST {{requestsServiceUrl}}/profile/fixr
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "bio": "Professional mechanic with 10+ years automotive experience",
+  "specializations": ["oil changes", "tire replacement", "brake service", "engine repair"],
+  "hourly_rate": 800,
+  "rating": 4.8,
+  "years_of_experience": 10,
+  "certifications": ["ASE Certified", "Master Automotive Technician"]
+}
+
+###
+# Get fixr profile
+GET {{requestsServiceUrl}}/profile/fixr
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Update fixr profile
+PUT {{requestsServiceUrl}}/profile/fixr
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "bio": "Professional mechanic with 12+ years automotive experience",
+  "specializations": ["oil changes", "tire replacement", "brake service", "engine repair", "transmission service"],
+  "hourly_rate": 900,
+  "certifications": ["ASE Certified", "Master Automotive Technician", "Diesel Specialist"]
+}
+
+###
+# Delete fixr profile
+DELETE {{requestsServiceUrl}}/profile/fixr
+Authorization: Bearer {{login.response.body.access_token}}
+
+################################################################################
+# REQUESTS SERVICE - Requests (Job requests/postings)
+################################################################################
+
+###
+# Create request
+POST {{requestsServiceUrl}}/request/
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "title": "Car oil change and filter replacement",
+  "description": "Need oil change and new oil filter for my sedan",
+  "category": "oil_change",
+  "location": "Kathmandu",
+  "budget": 1500,
+  "estimated_duration": "1 hour",
+  "status": "open",
+  "urgent": false
+}
+
+###
+# Get request details
+GET {{requestsServiceUrl}}/request/{{requestId}}
+Authorization: Bearer {{login.response.body.access_token}}
+
+###
+# Update request
+PUT {{requestsServiceUrl}}/request/{{requestId}}
+Content-Type: application/json
+Authorization: Bearer {{login.response.body.access_token}}
+
+{
+  "title": "Car brake service - URGENT",
+  "description": "Brake pads worn down, need replacement. Needs to be done today!",
+  "category": "brake_service",
+  "location": "Kathmandu",
+  "budget": 3000,
+  "estimated_duration": "1.5 hours",
+  "status": "in_progress",
+  "urgent": true
+}
+
+###
+# Delete request
+DELETE {{requestsServiceUrl}}/request/{{requestId}}
+Authorization: Bearer {{login.response.body.access_token}}
 
