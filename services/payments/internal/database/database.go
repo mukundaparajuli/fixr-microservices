@@ -92,3 +92,8 @@ func New(
 		log:  log,
 	}, nil
 }
+
+// Close closes the database connection pool
+func (d *Database) Close() {
+	d.Pool.Close()
+}
