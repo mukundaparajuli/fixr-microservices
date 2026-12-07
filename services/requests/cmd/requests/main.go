@@ -1,8 +1,14 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/mukundaparajuli/fixr/requests/internal/config"
 	"github.com/mukundaparajuli/fixr/requests/internal/database"
@@ -17,7 +23,7 @@ func main() {
 	cfg, err := config.LoadConfig()
 	if err != nil {
 		fmt.Printf("Error loading config: %v\n", err)
-		return
+		os.Exit(1)
 	}
 
 	log := logger.NewLogger(logger.LoggerConfig{
@@ -27,13 +33,12 @@ func main() {
 	})
 	log.Info().Msg("RequestsService is starting up...")
 
-	// connect to the database
 	db, err := database.New(cfg, &log)
 	if err != nil {
-		log.Fatal().Err(err).Msg("Failed to connect to database")
+		log.Fatal().Err(err).Msg("failed to connect to database")
 	}
 	defer db.Close()
-	log.Info().Msg("Successfully connected to the database")
+	log.Info().Msg("successfully connected to the database")
 
 	userProfileRepo := repository.NewUserProfileRepository(db)
 	fixrProfileRepo := repository.NewFixrProfileRepository(db)
@@ -51,17 +56,38 @@ func main() {
 
 	requestsHandler := handler.NewRequestsHandler(requestsService)
 	router := router.NewRouter(router.RouterDeps{
-		ProfileHandler: requestsHandler.ProfileHandler,
-		RequestHandler: requestsHandler.RequestHandler,
+		ProfileHandler:  requestsHandler.ProfileHandler,
+		RequestHandler:  requestsHandler.RequestHandler,
+		CategoryHandler: handler.NewCategoryHandler(requestsService),
+		VehicleHandler:  handler.NewVehicleHandler(requestsService),
+		JWTSecret:       cfg.JWT.JWTSecret,
 	})
 
-	log.Info().Msgf("RequestsService is running on port %d", cfg.Server.Port)
 	srv := &http.Server{
-		Addr:    fmt.Sprintf(":%d", cfg.Server.Port),
-		Handler: router,
+		Addr:         fmt.Sprintf(":%d", cfg.Server.Port),
+		Handler:      router,
+		ReadTimeout:  time.Duration(cfg.Server.ReadTimeout) * time.Second,
+		WriteTimeout: time.Duration(cfg.Server.WriteTimeout) * time.Second,
+		IdleTimeout:  time.Duration(cfg.Server.IdleTimeout) * time.Second,
 	}
 
-	if err := srv.ListenAndServe(); err != nil {
-		log.Fatal().Err(err).Msg("Failed to start server")
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Info().Msgf("RequestsService is running on port %d", cfg.Server.Port)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal().Err(err).Msg("failed to start server")
+		}
+	}()
+
+	<-ctx.Done()
+	log.Info().Msg("shutting down RequestsService...")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Error().Err(err).Msg("graceful shutdown failed")
 	}
 }

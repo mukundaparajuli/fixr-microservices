@@ -48,6 +48,21 @@ func (s *RequestsService) GetCategory(
 	return category, nil
 }
 
+func (s *RequestsService) GetCategoryByName(
+	ctx context.Context,
+	name string,
+) (*model.Category, error) {
+	category, err := s.categoryRepo.GetByName(ctx, normalizeRequiredString(name))
+	if err != nil {
+		if isNotFound(err) {
+			return nil, ErrCategoryNotFound
+		}
+		return nil, err
+	}
+
+	return category, nil
+}
+
 func (s *RequestsService) ListCategories(
 	ctx context.Context,
 ) ([]*model.Category, error) {

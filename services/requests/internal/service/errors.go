@@ -12,4 +12,5 @@ var (
 	ErrRequestNotFound          = errors.New("request not found")
 	ErrVehicleNotFound          = errors.New("vehicle not found")
 	ErrInvalidRequestStatus     = errors.New("invalid request status")
+	ErrForbidden                = errors.New("forbidden")
 )

@@ -44,6 +44,8 @@ func parseOptionalUUIDString(value string) (*uuid.UUID, error) {
 
 func handleServiceError(w http.ResponseWriter, err error, fallback string) {
 	switch {
+	case errors.Is(err, service.ErrForbidden):
+		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, service.ErrUserProfileAlreadyExists),
 		errors.Is(err, service.ErrFixrProfileAlreadyExists),
 		errors.Is(err, service.ErrCategoryAlreadyExists):

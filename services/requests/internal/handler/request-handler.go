@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/mukundaparajuli/fixr/requests/internal/config/model"
 	"github.com/mukundaparajuli/fixr/requests/internal/dto"
 	"github.com/mukundaparajuli/fixr/requests/internal/service"
@@ -21,47 +22,50 @@ func NewRequestHandler(requestsService *service.RequestsService) *RequestHandler
 	}
 }
 
-type createRequestRequest struct {
+type requestPayload struct {
 	Title       string  `json:"title"`
 	Description *string `json:"description"`
 	CategoryID  string  `json:"category_id"`
+	Category    string  `json:"category"`
 	Location    *string `json:"location"`
 	Status      string  `json:"status"`
-	RequesterID string  `json:"requester_id"`
 	FixerID     string  `json:"fixer_id"`
 }
 
-type updateRequestRequest struct {
-	Title       string  `json:"title"`
-	Description *string `json:"description"`
-	CategoryID  string  `json:"category_id"`
-	Location    *string `json:"location"`
-	Status      string  `json:"status"`
-	RequesterID string  `json:"requester_id"`
-	FixerID     string  `json:"fixer_id"`
+func (h *RequestHandler) resolveCategoryID(r *http.Request, payload requestPayload) (uuid.UUID, error) {
+	if strings.TrimSpace(payload.CategoryID) != "" {
+		return parseUUIDString(payload.CategoryID)
+	}
+
+	category, err := h.requestsService.GetCategoryByName(r.Context(), payload.Category)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	return category.ID, nil
 }
 
 func (h *RequestHandler) CreateRequest(w http.ResponseWriter, r *http.Request) {
-	var req createRequestRequest
+	var req requestPayload
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
-	if strings.TrimSpace(req.Title) == "" || strings.TrimSpace(req.CategoryID) == "" || strings.TrimSpace(req.RequesterID) == "" {
-		writeError(w, http.StatusBadRequest, "title, category_id, and requester_id are required")
+	requesterID, ok := authenticatedUserID(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
-	categoryID, err := parseUUIDString(req.CategoryID)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid category_id")
+	if strings.TrimSpace(req.Title) == "" {
+		writeError(w, http.StatusBadRequest, "title is required")
 		return
 	}
 
-	requesterID, err := parseUUIDString(req.RequesterID)
+	categoryID, err := h.resolveCategoryID(r, req)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid requester_id")
+		writeError(w, http.StatusBadRequest, "invalid category_id or category")
 		return
 	}
 
@@ -88,6 +92,21 @@ func (h *RequestHandler) CreateRequest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, dto.NewRequestResponse(request))
 }
 
+func (h *RequestHandler) ListRequests(w http.ResponseWriter, r *http.Request) {
+	requests, err := h.requestsService.ListRequests(r.Context())
+	if err != nil {
+		handleServiceError(w, err, "failed to list requests")
+		return
+	}
+
+	result := make([]*dto.RequestResponseDTO, 0, len(requests))
+	for _, request := range requests {
+		result = append(result, dto.NewRequestResponse(request))
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"requests": result})
+}
+
 func (h *RequestHandler) GetRequest(w http.ResponseWriter, r *http.Request) {
 	requestID, err := parseUUIDString(chi.URLParam(r, "id"))
 	if err != nil {
@@ -111,33 +130,52 @@ func (h *RequestHandler) UpdateRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req updateRequestRequest
+	var req requestPayload
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
 
-	if strings.TrimSpace(req.Title) == "" || strings.TrimSpace(req.CategoryID) == "" || strings.TrimSpace(req.RequesterID) == "" {
-		writeError(w, http.StatusBadRequest, "title, category_id, and requester_id are required")
+	userID, ok := authenticatedUserID(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "user not authenticated")
 		return
 	}
 
-	categoryID, err := parseUUIDString(req.CategoryID)
+	existing, err := h.requestsService.GetRequest(r.Context(), requestID)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid category_id")
+		handleServiceError(w, err, "failed to get request")
 		return
 	}
 
-	requesterID, err := parseUUIDString(req.RequesterID)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid requester_id")
+	if existing.RequesterID != userID {
+		writeError(w, http.StatusForbidden, "only the requester can update this request")
 		return
 	}
 
-	fixerID, err := parseOptionalUUIDString(req.FixerID)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid fixer_id")
-		return
+	if strings.TrimSpace(req.Title) == "" {
+		req.Title = existing.Title
+	}
+	if strings.TrimSpace(req.Status) == "" {
+		req.Status = string(existing.Status)
+	}
+
+	categoryID := existing.CategoryID
+	if strings.TrimSpace(req.CategoryID) != "" || strings.TrimSpace(req.Category) != "" {
+		categoryID, err = h.resolveCategoryID(r, req)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid category_id or category")
+			return
+		}
+	}
+
+	fixerID := existing.FixerID
+	if strings.TrimSpace(req.FixerID) != "" {
+		fixerID, err = parseOptionalUUIDString(req.FixerID)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid fixer_id")
+			return
+		}
 	}
 
 	request, err := h.requestsService.UpdateRequest(r.Context(), requestID, dto.UpdateRequestDTO{
@@ -146,7 +184,7 @@ func (h *RequestHandler) UpdateRequest(w http.ResponseWriter, r *http.Request) {
 		CategoryID:  categoryID,
 		Location:    req.Location,
 		Status:      model.RequestStatus(req.Status),
-		RequesterID: requesterID,
+		RequesterID: existing.RequesterID,
 		FixerID:     fixerID,
 	})
 	if err != nil {
@@ -161,6 +199,23 @@ func (h *RequestHandler) DeleteRequest(w http.ResponseWriter, r *http.Request) {
 	requestID, err := parseUUIDString(chi.URLParam(r, "id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request id")
+		return
+	}
+
+	userID, ok := authenticatedUserID(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "user not authenticated")
+		return
+	}
+
+	existing, err := h.requestsService.GetRequest(r.Context(), requestID)
+	if err != nil {
+		handleServiceError(w, err, "failed to get request")
+		return
+	}
+
+	if existing.RequesterID != userID {
+		writeError(w, http.StatusForbidden, "only the requester can delete this request")
 		return
 	}
 
