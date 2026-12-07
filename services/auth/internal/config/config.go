@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/go-playground/validator/v10"
-	"github.com/joho/godotenv"
 	"github.com/knadh/koanf/providers/env/v2"
 	"github.com/knadh/koanf/v2"
 	"github.com/mukundaparajuli/fixr/shared/config"
@@ -58,8 +57,9 @@ func LoadConfig() (*Config, error) {
 		return nil, fmt.Errorf("failed to load root config: %w", err)
 	}
 
-	// Load service-specific env file (optional)
-	if err := godotenv.Load(".env.auth-service"); err != nil {
+	// Load the service-specific env file. Overload ensures service values take
+	// precedence over the shared root .env file.
+	if err := config.LoadEnvFile(".env.auth-service", true); err != nil {
 		logger.Warn().Err(err).Msg("no service .env file found, using system env")
 	}
 

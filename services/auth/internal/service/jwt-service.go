@@ -16,13 +16,22 @@ func NewJWTService(secret string) *JWTService {
 	}
 }
 
+// GenerateAccessToken creates a short-lived access token containing the
+// caller's identity and role. Downstream services validate this token with the
+// shared JWT secret.
 func (s *JWTService) GenerateAccessToken(
 	userID string,
+	email string,
+	accountType string,
 ) (string, error) {
 
+	now := time.Now()
 	claims := jwt.MapClaims{
-		"sub": userID,
-		"exp": time.Now().Add(15 * time.Minute).Unix(),
+		"sub":          userID,
+		"email":        email,
+		"account_type": accountType,
+		"iat":          now.Unix(),
+		"exp":          now.Add(15 * time.Minute).Unix(),
 	}
 
 	token := jwt.NewWithClaims(
