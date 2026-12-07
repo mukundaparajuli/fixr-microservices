@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/go-playground/validator/v10"
-	"github.com/joho/godotenv"
 	"github.com/knadh/koanf/providers/env/v2"
 	"github.com/knadh/koanf/v2"
 	"github.com/mukundaparajuli/fixr/shared/config"
@@ -19,6 +18,11 @@ type Config struct {
 	Service  Service  `koanf:"service" validate:"required"`
 	Server   Server   `koanf:"server" validate:"required"`
 	Database Database `koanf:"database" validate:"required"`
+	JWT      JWT      `koanf:"jwt" validate:"required"`
+}
+
+type JWT struct {
+	JWTSecret string `koanf:"jwt_secret" validate:"required"`
 }
 
 type Service struct {
@@ -53,9 +57,10 @@ func LoadConfig() (*Config, error) {
 		return nil, fmt.Errorf("failed to load root config: %w", err)
 	}
 
-	// load service specific env file
-	if err := godotenv.Load(".env.payments"); err != nil {
-		logger.Warn().Msg("no .env file found, relying on environment variables")
+	// Load the service-specific env file. Overload ensures service values take
+	// precedence over the shared root .env file.
+	if err := config.LoadEnvFile(".env.payments", true); err != nil {
+		logger.Warn().Err(err).Msg("no service .env file found, relying on system env")
 	}
 
 	k := koanf.New(".")

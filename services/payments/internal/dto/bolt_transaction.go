@@ -6,8 +6,8 @@ import "github.com/google/uuid"
 type BoltTransaction struct {
 	ID          uuid.UUID `json:"id"`
 	WalletID    uuid.UUID `json:"wallet_id"`
-	Type        string    `json:"type"`        // topup, payment, refund, payout
-	Direction   string    `json:"direction"`   // in, out
+	Type        string    `json:"type"`      // topup, payment, refund, payout
+	Direction   string    `json:"direction"` // in, out
 	Amount      float64   `json:"amount"`
 	ReferenceID uuid.UUID `json:"reference_id"` // ID of topup, job_payment, etc
 	CreatedAt   string    `json:"created_at"`

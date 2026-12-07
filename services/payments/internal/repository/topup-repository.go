@@ -69,7 +69,7 @@ func (r *TopupRepository) UpdateTopupStatus(ctx context.Context, topupID uuid.UU
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("topup not found")
+		return ErrNotFound
 	}
 
 	return nil

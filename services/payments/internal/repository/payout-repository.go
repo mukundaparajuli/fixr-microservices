@@ -97,7 +97,7 @@ func (r *PayoutRepository) UpdatePayoutStatus(ctx context.Context, payoutID uuid
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("payout request not found")
+		return ErrNotFound
 	}
 
 	return nil
@@ -117,7 +117,7 @@ func (r *PayoutRepository) MarkPayoutAsProcessing(ctx context.Context, payoutID 
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("payout request not found")
+		return ErrNotFound
 	}
 
 	return nil
@@ -137,7 +137,7 @@ func (r *PayoutRepository) MarkPayoutAsCompleted(ctx context.Context, payoutID u
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("payout request not found")
+		return ErrNotFound
 	}
 
 	return nil

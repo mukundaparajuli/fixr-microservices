@@ -30,8 +30,8 @@ type InitiateTopupResponse struct {
 
 type VerifyTopupRequest struct {
 	TopupID      uuid.UUID `json:"topup_id" validate:"required"`
-	GatewayTxnID string    `json:"gateway_txn_id" validate:"required"`
-	Status       string    `json:"status" validate:"required"`
+	GatewayTxnID string    `json:"gateway_txn_id"`
+	Status       string    `json:"status"`
 }
 
 type TopupHistoryResponse struct {

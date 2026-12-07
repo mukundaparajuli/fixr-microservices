@@ -2,11 +2,13 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/mukundaparajuli/fixr/payments/internal/dto"
+	"github.com/mukundaparajuli/fixr/payments/internal/middleware"
 	"github.com/mukundaparajuli/fixr/payments/internal/service"
 )
 
@@ -20,7 +22,7 @@ func NewTopupHandler(topupService *service.TopupService) *TopupHandler {
 	}
 }
 
-// InitiateTopup initiates a top-up request
+// InitiateTopup initiates a top-up request.
 func (h *TopupHandler) InitiateTopup(w http.ResponseWriter, r *http.Request) {
 	var req dto.InitiateTopupRequest
 
@@ -29,24 +31,16 @@ func (h *TopupHandler) InitiateTopup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get user ID and wallet ID from context
 	userIDVal := r.Context().Value("user_id")
-	walletIDVal := r.Context().Value("wallet_id")
-
-	if userIDVal == nil || walletIDVal == nil {
-		writeError(w, http.StatusUnauthorized, "user not authenticated")
-		return
-	}
-
-	userID, err := parseUUIDString(userIDVal.(string))
+	userID, err := parseUUIDString(asString(userIDVal))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "invalid user id")
 		return
 	}
 
-	walletID, err := parseUUIDString(walletIDVal.(string))
-	if err != nil {
-		writeError(w, http.StatusUnauthorized, "invalid wallet id")
+	walletID, ok := middleware.WalletIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "wallet not resolved")
 		return
 	}
 
@@ -59,32 +53,47 @@ func (h *TopupHandler) InitiateTopup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, resp)
 }
 
-// VerifyTopup verifies a topup after payment is made
+// VerifyTopup verifies a topup after the gateway redirects the customer back.
+// This endpoint is public because gateway callbacks do not carry a JWT; the
+// provider's signature is what authenticates the callback.
 func (h *TopupHandler) VerifyTopup(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		TopupID      string `json:"topup_id"`
-		GatewayTxnID string `json:"gateway_txn_id"`
+	params := make(map[string]string)
+	for key, values := range r.URL.Query() {
+		if len(values) > 0 {
+			params[key] = values[0]
+		}
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+	var body map[string]any
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		for key, value := range body {
+			params[key] = fmt.Sprint(value)
+		}
+	}
+
+	topupID := firstNonEmpty(params["topup_id"], params["purchase_order_id"], params["transaction_uuid"])
+	gateway := firstNonEmpty(params["gateway"], params["product_code"])
+	if topupID == "" {
+		writeError(w, http.StatusBadRequest, "topup_id is required")
 		return
 	}
 
-	topupID, err := parseUUIDString(req.TopupID)
+	parsedTopupID, err := parseUUIDString(topupID)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid topup_id")
 		return
 	}
 
-	gateway := r.URL.Query().Get("gateway")
-	if strings.TrimSpace(gateway) == "" {
-		writeError(w, http.StatusBadRequest, "gateway is required")
-		return
+	// eSewa identifies itself with product_code; normalize to the gateway name.
+	if strings.EqualFold(gateway, "EPAYTEST") || strings.Contains(strings.ToLower(gateway), "esewa") {
+		gateway = "esewa"
+	}
+	if strings.Contains(strings.ToLower(gateway), "khalti") {
+		gateway = "khalti"
 	}
 
-	err = h.topupService.VerifyTopup(r.Context(), topupID, gateway, req.GatewayTxnID)
-	if err != nil {
+	if err := h.topupService.VerifyTopup(r.Context(), parsedTopupID, gateway, params); err != nil {
 		handleServiceError(w, err, "failed to verify topup")
 		return
 	}
@@ -92,7 +101,7 @@ func (h *TopupHandler) VerifyTopup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "topup verified successfully"})
 }
 
-// GetTopup retrieves a specific topup by ID
+// GetTopup retrieves a specific topup by ID.
 func (h *TopupHandler) GetTopup(w http.ResponseWriter, r *http.Request) {
 	topupIDStr := chi.URLParam(r, "id")
 	topupID, err := parseUUIDString(topupIDStr)
@@ -110,15 +119,9 @@ func (h *TopupHandler) GetTopup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, topup)
 }
 
-// GetTopupHistory retrieves topup history for the user
+// GetTopupHistory retrieves topup history for the user.
 func (h *TopupHandler) GetTopupHistory(w http.ResponseWriter, r *http.Request) {
-	userIDVal := r.Context().Value("user_id")
-	if userIDVal == nil {
-		writeError(w, http.StatusUnauthorized, "user not authenticated")
-		return
-	}
-
-	userID, err := parseUUIDString(userIDVal.(string))
+	userID, err := parseUUIDString(asString(r.Context().Value("user_id")))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "invalid user id")
 		return
@@ -133,7 +136,21 @@ func (h *TopupHandler) GetTopupHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, dto.TopupHistoryResponse{Topups: topups})
 }
 
-// CreateTopup is an alias for InitiateTopup for the router
+// CreateTopup is an alias for InitiateTopup.
 func (h *TopupHandler) CreateTopup(w http.ResponseWriter, r *http.Request) {
 	h.InitiateTopup(w, r)
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}
+
+func asString(value any) string {
+	text, _ := value.(string)
+	return text
 }

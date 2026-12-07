@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/mukundaparajuli/fixr/payments/internal/dto"
 	"github.com/mukundaparajuli/fixr/payments/internal/service"
 )
@@ -43,28 +44,12 @@ func (h *JobPaymentsHandler) HoldPayment(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Get fixr wallet from context or request
-	fixrWalletVal := r.Context().Value("fixr_wallet_id")
-	var fixrWallet interface{}
-	if fixrWalletVal != nil {
-		fixrWallet = fixrWalletVal
-	} else {
-		// Try to get from request header or body
-		fixrWallet = r.Header.Get("X-Fixr-Wallet-ID")
-	}
-
-	if fixrWallet == nil || fixrWallet == "" {
-		writeError(w, http.StatusBadRequest, "fixr_wallet_id is required")
+	if req.FixrID == uuid.Nil {
+		writeError(w, http.StatusBadRequest, "fixr_id is required")
 		return
 	}
 
-	fixrWalletID, err := parseUUIDString(fixrWallet.(string))
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid fixr wallet id")
-		return
-	}
-
-	resp, err := h.jobPaymentService.HoldPayment(r.Context(), req.RequestID, requesterWallet, fixrWalletID, req.BoltsAmount)
+	resp, err := h.jobPaymentService.HoldPayment(r.Context(), req.RequestID, requesterWallet, req.FixrID, req.BoltsAmount)
 	if err != nil {
 		handleServiceError(w, err, "failed to hold payment")
 		return
@@ -79,6 +64,10 @@ func (h *JobPaymentsHandler) ReleasePayment(w http.ResponseWriter, r *http.Reque
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	if !h.authorizeRequester(w, r, req.PaymentID) {
 		return
 	}
 
@@ -97,6 +86,10 @@ func (h *JobPaymentsHandler) RefundPayment(w http.ResponseWriter, r *http.Reques
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	if !h.authorizeRequester(w, r, req.PaymentID) {
 		return
 	}
 
@@ -125,4 +118,23 @@ func (h *JobPaymentsHandler) GetPaymentStatus(w http.ResponseWriter, r *http.Req
 	}
 
 	writeJSON(w, http.StatusOK, status)
+}
+
+// authorizeRequester allows only the paying wallet's owner (or an admin) to
+// release or refund a held payment.
+func (h *JobPaymentsHandler) authorizeRequester(w http.ResponseWriter, r *http.Request, paymentID uuid.UUID) bool {
+	if accountType, _ := r.Context().Value("account_type").(string); accountType == "admin" {
+		return true
+	}
+	walletVal, _ := r.Context().Value("wallet_id").(string)
+	walletID, err := parseUUIDString(walletVal)
+	if err != nil {
+		writeError(w, http.StatusUnauthorized, "invalid wallet id")
+		return false
+	}
+	if err := h.jobPaymentService.EnsureRequester(r.Context(), paymentID, walletID); err != nil {
+		handleServiceError(w, err, "failed to authorize payment action")
+		return false
+	}
+	return true
 }

@@ -16,15 +16,19 @@ type JobPayment struct {
 
 type HoldPaymentRequest struct {
 	RequestID   uuid.UUID `json:"request_id" validate:"required"`
+	FixrID      uuid.UUID `json:"fixr_id"`
 	BoltsAmount float64   `json:"bolts_amount" validate:"required,gt=0"`
 }
 
 type ReleasePaymentRequest struct {
-	PaymentID uuid.UUID `json:"payment_id" validate:"required"`
+	PaymentID uuid.UUID `json:"payment_id"`
+	RequestID uuid.UUID `json:"request_id"`
 }
 
 type RefundPaymentRequest struct {
-	PaymentID uuid.UUID `json:"payment_id" validate:"required"`
+	PaymentID uuid.UUID `json:"payment_id"`
+	RequestID uuid.UUID `json:"request_id"`
+	Reason    string    `json:"reason"`
 }
 
 type GetPaymentStatusResponse struct {

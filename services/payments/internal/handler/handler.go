@@ -13,6 +13,7 @@ type PaymentsHandler struct {
 	AdminHandler       *AdminHandler
 	TransactionHandler *TransactionHandler
 	PayoutsHandler     *PayoutsHandler
+	WalletService      *service.WalletService
 }
 
 func NewPaymentsHandler(
@@ -27,7 +28,7 @@ func NewPaymentsHandler(
 ) *PaymentsHandler {
 	// Initialize services
 	walletService := service.NewWalletService(walletRepo, txRepo)
-	topupService := service.NewTopupService(topupRepo, walletRepo, exchangeRateRepo, khaltiProvider, esewaProvider)
+	topupService := service.NewTopupService(topupRepo, walletRepo, exchangeRateRepo, txRepo, khaltiProvider, esewaProvider)
 	jobPaymentService := service.NewJobPaymentService(jobPaymentRepo, walletRepo, txRepo)
 	payoutService := service.NewPayoutService(payoutRepo, walletRepo, exchangeRateRepo, txRepo)
 	exchangeRateService := service.NewExchangeRateService(exchangeRateRepo)
@@ -39,5 +40,6 @@ func NewPaymentsHandler(
 		AdminHandler:       NewAdminHandler(walletService, exchangeRateService, payoutService),
 		TransactionHandler: NewTransactionHandler(txRepo),
 		PayoutsHandler:     NewPayoutsHandler(payoutService),
+		WalletService:      walletService,
 	}
 }

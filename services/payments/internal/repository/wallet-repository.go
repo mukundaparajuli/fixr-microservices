@@ -93,7 +93,7 @@ func (r *WalletRepository) AddBolts(ctx context.Context, walletID uuid.UUID, amo
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("wallet not found")
+		return ErrNotFound
 	}
 
 	return nil
@@ -113,7 +113,7 @@ func (r *WalletRepository) DeductBolts(ctx context.Context, walletID uuid.UUID, 
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("insufficient balance or wallet not found")
+		return ErrInsufficientBolts
 	}
 
 	return nil
@@ -133,7 +133,7 @@ func (r *WalletRepository) FreezeWallet(ctx context.Context, walletID uuid.UUID)
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("wallet not found")
+		return ErrNotFound
 	}
 
 	return nil
@@ -153,7 +153,7 @@ func (r *WalletRepository) UnfreezeWallet(ctx context.Context, walletID uuid.UUI
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("wallet not found")
+		return ErrNotFound
 	}
 
 	return nil

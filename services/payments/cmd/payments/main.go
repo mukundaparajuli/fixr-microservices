@@ -7,6 +7,7 @@ import (
 	"github.com/mukundaparajuli/fixr/payments/internal/config"
 	"github.com/mukundaparajuli/fixr/payments/internal/database"
 	"github.com/mukundaparajuli/fixr/payments/internal/handler"
+	"github.com/mukundaparajuli/fixr/payments/internal/middleware"
 	"github.com/mukundaparajuli/fixr/payments/internal/payment"
 	"github.com/mukundaparajuli/fixr/payments/internal/repository"
 	"github.com/mukundaparajuli/fixr/payments/internal/router"
@@ -74,6 +75,8 @@ func main() {
 		JobPaymentsHandler: paymentsHandler.JobPaymentsHandler,
 		TransactionHandler: paymentsHandler.TransactionHandler,
 		PayoutsHandler:     paymentsHandler.PayoutsHandler,
+		WalletResolver:     middleware.NewWalletResolver(paymentsHandler.WalletService),
+		JWTSecret:          cfg.JWT.JWTSecret,
 	})
 
 	log.Info().Msgf("PaymentsService is running on port %d", cfg.Server.Port)

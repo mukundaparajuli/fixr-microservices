@@ -88,7 +88,7 @@ func (r *JobPaymentRepository) UpdateJobPaymentStatus(ctx context.Context, payme
 	}
 
 	if result.RowsAffected() == 0 {
-		return fmt.Errorf("job payment not found")
+		return ErrNotFound
 	}
 
 	return nil
