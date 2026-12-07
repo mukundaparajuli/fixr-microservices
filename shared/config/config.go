@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/go-playground/validator/v10"
-	"github.com/joho/godotenv"
 	_ "github.com/joho/godotenv/autoload"
 	"github.com/knadh/koanf/providers/env/v2"
 	"github.com/knadh/koanf/v2"
@@ -24,7 +23,7 @@ type Primary struct {
 func LoadConfig() (*Config, error) {
 	logger := zerolog.New(os.Stderr).With().Caller().Logger()
 
-	if err := godotenv.Load(".env"); err != nil {
+	if err := LoadEnvFile(".env", false); err != nil {
 		logger.Warn().Err(err).Msg("no .env file found, relying on system env")
 	}
 
